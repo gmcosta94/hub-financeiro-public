@@ -1,11 +1,18 @@
 // Publicação no Cloudflare (Workers com arquivos estáticos).
-// O site é só o conteúdo de dist/; não há código rodando no servidor.
+// O site é o conteúdo de dist/. O único código no servidor é o agendamento que
+// mantém o banco ativo (worker/manter-ativo.js).
 {
   "name": "hub-financeiro",
   "compatibility_date": "2026-11-01",
+  "main": "worker/manter-ativo.js",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // App de página única: qualquer endereço devolve o index.html.
     "not_found_handling": "single-page-application"
+  },
+  // Quatro vezes por dia (horário UTC): o Supabase pede "alguns acessos por dia".
+  "triggers": {
+    "crons": ["17 */6 * * *"]
   }
 }

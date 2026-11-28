@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase with RLS · Cloudflare · Central 
 
 <sub>The app's interface is in Portuguese. All screens use fictional data.</sub>
 
-> Public showcase. Development happens in a private repository since November 11, 2026 (36 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
+> Public showcase. Development happens in a private repository since November 11, 2026 (37 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
 
 ## The problem
 
@@ -85,7 +85,7 @@ On mobile the app is installable (PWA), and a purchase is recorded in a few seco
 - `taxa_interna()` + `fator_ipca()`: internal rate of return since the first contribution, nominal and real (inflation-adjusted with IPCA).
 - `guardar_varios()`: a deposit split across several buckets is written all or nothing.
 
-**Security by default.** Every table has row-level security (59 policies) with two roles: an editor and a read-only member. Without a login the API reads nothing; the only function an anonymous call can reach is the Apple Pay shortcut, authenticated by a hashed token. The secret service key never goes into the app.
+**Security by default.** Every table has row-level security (59 policies) with two roles: an editor and a read-only member. Without a login the API reads nothing; the only functions an anonymous call can reach are the Apple Pay shortcut, authenticated by a hashed token, and a heartbeat that a scheduled Cloudflare Worker calls a few times a day so the free database isn't paused (it only records the time of the call). The secret service key never goes into the app.
 
 **A migration that reconciles itself.** The year's history was loaded from the spreadsheets by Python scripts that refuse to write anything if any monthly total diverges from the spreadsheet. The budget report was then checked against the spreadsheet tab line by line. Those scripts read personal files, so they stay in the private repository.
 
@@ -107,7 +107,7 @@ On mobile the app is installable (PWA), and a purchase is recorded in a few seco
 |---|---|
 | Database and rules | Postgres (Supabase): SQL migrations, views with `security_invoker`, plpgsql functions, triggers, RLS |
 | App | React 19, TypeScript, Vite, PWA (vite-plugin-pwa), hand-written CSS and SVG charts, light and dark themes |
-| Deployment | Cloudflare Workers (static assets) on every push to `main`; migrations with `supabase db push` |
+| Deployment | Cloudflare Workers (static assets and a cron heartbeat) on every push to `main`; migrations with `supabase db push` |
 | Data | Central Bank of Brazil SGS API (CDI, IPCA, USD); one-off migration in Python (pandas, openpyxl) |
 | Quality | `tsc`, oxlint; an access test per role (`scripts/testar_acesso.sql`); backups with a test restore |
 

@@ -1,10 +1,31 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+
+// sinal.json: endereço e chave pública do banco para o Worker agendado que mantém o
+// projeto do Supabase ativo (worker/manter-ativo.js). São os mesmos valores que já
+// vão dentro do app; nada secreto.
+function sinalDeVida(): Plugin {
+  let env: Record<string, string> = {}
+  return {
+    name: 'sinal-de-vida',
+    apply: 'build',
+    configResolved(c) {
+      env = c.env
+    },
+    generateBundle() {
+      const url = env.VITE_SUPABASE_URL
+      const chave = env.VITE_SUPABASE_ANON_KEY
+      if (!url || !chave) return
+      this.emitFile({ type: 'asset', fileName: 'sinal.json', source: JSON.stringify({ url, chave }) })
+    },
+  }
+}
 
 export default defineConfig({
   plugins: [
     react(),
+    sinalDeVida(),
     // Torna o site instalável no iPhone/iPad (Compartilhar → Adicionar à Tela de Início).
     // O service worker guarda só os arquivos do app; os dados vêm sempre do banco.
     // A troca de versão é feita pelo app (src/lib/atualizacao.ts), quando nada está

@@ -8,7 +8,7 @@
 | Regras de negócio | **SQL no Postgres**: views e funções em migrations | É a parte que o autor lê e mantém. Realizado × orçado, taxa de poupança, projeção de projetos e alocação ficam em SQL, não escondidos em código de tela. O Power BI depois lê as mesmas views. |
 | Migrations | **Supabase CLI**, arquivos `.sql` numerados em `supabase/migrations/` | SQL puro, versionado, sem ORM. |
 | App | **React + TypeScript + Vite**, como PWA | Site estático: sem servidor para manter. Instala no iPhone e no iPad pela tela de início. |
-| Hospedagem do app | **Cloudflare Pages** | Gratuito, publica a cada push no GitHub, HTTPS incluído. |
+| Hospedagem do app | **Cloudflare Workers** (arquivos estáticos) | Gratuito, publica a cada push no GitHub, HTTPS incluído. Um agendamento do próprio Worker (`app/worker/manter-ativo.js`) chama `manter_ativo()` quatro vezes por dia, porque o plano gratuito do Supabase pausa o projeto depois de uma semana sem atividade no banco. |
 | Endpoint do atalho do iOS | **Supabase Edge Function** | Recebe estabelecimento e valor do app Atalhos e grava um lançamento pendente. Única peça de código no servidor na fase 1. |
 | Leitura da fatura em PDF | **No navegador** (pdf.js) com um leitor por emissor | O PDF nunca sai do aparelho; só as linhas extraídas vão para o banco. |
 | Migração do histórico | **Python** (pandas), script em `scripts/` | Roda uma vez, na linguagem que o autor já usa. |
@@ -64,7 +64,7 @@ O app guarda os próprios arquivos no aparelho (PWA), então uma aba aberta cont
 ## Custo
 
 - Supabase gratuito: 500 MB de banco (o histórico de um ano ocupa poucos MB), dois projetos ativos.
-- Cloudflare Pages gratuito.
+- Cloudflare Workers gratuito (arquivos estáticos e um agendamento).
 - Domínio próprio: opcional. O endereço padrão gratuito funciona.
 - **Total previsto: R$ 0/mês.**
 

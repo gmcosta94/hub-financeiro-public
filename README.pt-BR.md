@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase com RLS · Cloudflare · dados abe
 
 <sub>Todas as telas usam dados fictícios.</sub>
 
-> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (36 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
+> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (37 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
 
 ## O problema
 
@@ -85,7 +85,7 @@ No celular o app é instalável (PWA), e uma compra é registrada em poucos segu
 - `taxa_interna()` + `fator_ipca()`: taxa interna de retorno desde o primeiro aporte, nominal e real (descontado o IPCA).
 - `guardar_varios()`: um depósito dividido entre vários bolsos é gravado tudo ou nada.
 
-**Segurança por padrão.** Toda tabela tem segurança por linha (59 políticas) com dois papéis: quem edita e quem só lê. Sem login, a API não lê nada; a única função que uma chamada anônima alcança é a do atalho do Apple Pay, autenticada por um token guardado como hash. A chave secreta do Supabase nunca entra no app.
+**Segurança por padrão.** Toda tabela tem segurança por linha (59 políticas) com dois papéis: quem edita e quem só lê. Sem login, a API não lê nada; as únicas funções que uma chamada anônima alcança são a do atalho do Apple Pay, autenticada por um token guardado como hash, e um sinal de vida que um Worker agendado no Cloudflare chama algumas vezes por dia para o banco gratuito não ser pausado (ela só anota a hora da chamada). A chave secreta do Supabase nunca entra no app.
 
 **Uma migração que se confere sozinha.** O histórico do ano foi carregado das planilhas por scripts em Python que se recusam a gravar se algum total mensal divergir da planilha. Depois, o demonstrativo do orçamento foi conferido contra a aba da planilha linha a linha. Esses scripts leem arquivos pessoais, então ficam no repositório privado.
 
@@ -107,7 +107,7 @@ No celular o app é instalável (PWA), e uma compra é registrada em poucos segu
 |---|---|
 | Banco e regras | Postgres (Supabase): migrations em SQL, views com `security_invoker`, funções plpgsql, triggers, RLS |
 | App | React 19, TypeScript, Vite, PWA (vite-plugin-pwa), CSS e gráficos em SVG escritos à mão, temas claro e escuro |
-| Publicação | Cloudflare Workers (arquivos estáticos) a cada push na `main`; migrations com `supabase db push` |
+| Publicação | Cloudflare Workers (arquivos estáticos e um agendamento) a cada push na `main`; migrations com `supabase db push` |
 | Dados | API SGS do Banco Central (CDI, IPCA, dólar); migração única em Python (pandas, openpyxl) |
 | Qualidade | `tsc`, oxlint; teste de acesso por papel (`scripts/testar_acesso.sql`); backups com teste de restauração |
 

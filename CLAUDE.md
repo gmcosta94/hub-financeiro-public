@@ -42,6 +42,7 @@ npm --prefix app run build && npm --prefix app run lint
 
 - `supabase/migrations/` — schema em SQL numerado; `supabase/seed.sql` — categorias, contas, cenários, bolsos.
 - `scripts/` — dados fictícios, geração de regras, limpeza de itens, backup.
+- `app/worker/manter-ativo.js` + `triggers.crons` em `app/wrangler.jsonc` — chama `manter_ativo()` 4×/dia para o Supabase gratuito não pausar o projeto; confira em `sinal_de_vida` (hora e contagem das chamadas).
 
 - Vitrine pública: este repositório é privado; `scripts/publicar_vitrine.sh` copia a `main` para `gmcosta94/hub-financeiro-public`, sem o briefing, a pasta `.claude`, os scripts de carga e o próprio script, trocando trechos pessoais e recusando termos vetados. As telas do README usam `scripts/dados_ficticios.sql`. Rodar depois de publicar algo que deva aparecer lá.
 - `dados/` — arquivos pessoais, ignorados pelo git.
