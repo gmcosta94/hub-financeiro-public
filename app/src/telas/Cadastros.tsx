@@ -12,11 +12,10 @@ import { paraNumero, reais } from '../lib/formato'
  * lançamento, digitado ao lançar).
  */
 
-type Aba = 'itens' | 'recorrentes' | 'categorias' | 'contas' | 'regras'
+type Aba = 'categorias' | 'recorrentes' | 'contas' | 'regras'
 const ABAS: { id: Aba; nome: string }[] = [
-  { id: 'itens', nome: 'Itens' },
+  { id: 'categorias', nome: 'Categorias e itens' },
   { id: 'recorrentes', nome: 'Recorrentes' },
-  { id: 'categorias', nome: 'Categorias' },
   { id: 'contas', nome: 'Contas' },
   { id: 'regras', nome: 'Regras' },
 ]
@@ -34,7 +33,6 @@ type Categoria = {
   bloco?: string
   bloco_ordem?: number
 }
-type ItemResumo = { id: number; categoria_id: number; nome: string; ativo: boolean }
 type Item = {
   id: number
   nome: string
@@ -84,211 +82,58 @@ type SugestaoRecorrente = {
 
 const ERRO_PADRAO = 'Não foi possível salvar. Nada foi alterado.'
 
-/** Texto que vira campo de edição ao tocar em "editar". */
-function TextoEditavel({ valor, onSalvar }: { valor: string; onSalvar: (novo: string) => void }) {
-  const [editando, setEditando] = useState<string | null>(null)
-  if (editando === null) {
-    return (
-      <span className="editavel">
-        <span>{valor}</span>
-        <button type="button" className="discreto" onClick={() => setEditando(valor)}>
-          editar
-        </button>
-      </span>
-    )
+/** Campo + botão para criar algo pelo nome. */
+function Adicionar({
+  rotulo,
+  onCriar,
+  focar = false,
+  onCancelar,
+}: {
+  rotulo: string
+  onCriar: (nome: string) => void
+  focar?: boolean
+  onCancelar?: () => void
+}) {
+  const [nome, setNome] = useState('')
+  function criar() {
+    if (!nome.trim()) return
+    onCriar(nome.trim())
+    setNome('')
   }
   return (
     <span className="editavel">
-      <input className="campo" value={editando} onChange={(e) => setEditando(e.target.value)} autoFocus />
-      <button
-        type="button"
-        className="discreto"
-        onClick={() => {
-          if (editando.trim() && editando.trim() !== valor) onSalvar(editando.trim())
-          setEditando(null)
+      <input
+        className="campo"
+        placeholder={rotulo}
+        value={nome}
+        autoFocus={focar}
+        onChange={(e) => setNome(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') criar()
+          if (e.key === 'Escape' && onCancelar) onCancelar()
         }}
-      >
-        ok
-      </button>
-    </span>
-  )
-}
-
-/** Campo + botão para criar algo pelo nome. */
-function Adicionar({ rotulo, onCriar }: { rotulo: string; onCriar: (nome: string) => void }) {
-  const [nome, setNome] = useState('')
-  return (
-    <span className="editavel">
-      <input className="campo" placeholder={rotulo} value={nome} onChange={(e) => setNome(e.target.value)} />
+      />
       <button
         type="button"
         className="discreto"
         disabled={!nome.trim()}
-        onClick={() => {
-          onCriar(nome.trim())
-          setNome('')
-        }}
+        onClick={criar}
       >
         adicionar
       </button>
+      {onCancelar && (
+        <button type="button" className="discreto" onClick={onCancelar}>
+          cancelar
+        </button>
+      )}
     </span>
   )
 }
 
-/** Carrega categorias e os itens de cada uma; recarrega quando `versao` muda. */
-function useEstrutura(versao: number) {
-  const [dados, setDados] = useState<{ categorias: Categoria[]; itens: ItemResumo[] }>({
-    categorias: [],
-    itens: [],
-  })
-  useEffect(() => {
-    let cancelado = false
-    Promise.all([
-      supabase.from('categoria').select('id,pai_id,nome,natureza,destino,custo_de_vida,ordem,ativa').order('ordem'),
-      supabase.from('item').select('id,categoria_id,nome,ativo').order('usos', { ascending: false }),
-    ]).then(([c, i]) => {
-      if (!cancelado)
-        setDados({ categorias: (c.data ?? []) as Categoria[], itens: (i.data ?? []) as ItemResumo[] })
-    })
-    return () => {
-      cancelado = true
-    }
-  }, [versao])
-  return dados
-}
+// ------------------------------------------------------ Categorias e itens
 
-// ---------------------------------------------------------------- Itens
-
-function Itens({ avisar }: { avisar: (m: string) => void }) {
-  const [busca, setBusca] = useState('')
-  const [categoriaId, setCategoriaId] = useState('')
-  const [ordem, setOrdem] = useState<OrdemItens>('usos')
-  const [versao, setVersao] = useState(0)
-  // A lista guarda a ordem em que veio: agrupar por categoria uma lista que ainda está
-  // na ordem de uso (enquanto a nova não chega) repetiria grupos.
-  const [lista, setLista] = useState<{ ordem: OrdemItens; itens: Item[] }>({ ordem: 'usos', itens: [] })
-  const itens = lista.itens
-  const [aberto, setAberto] = useState<Item | null>(null)
-  const categorias = useCategoriasNaOrdem()
-
-  useEffect(() => {
-    let cancelado = false
-    let q = supabase
-      .from('v_item')
-      .select('id,nome,categoria_id,categoria,natureza,usos,ativo,lancamentos,bloco,bloco_ordem,categoria_ordem')
-    if (busca.trim()) q = q.ilike('nome', `%${busca.trim()}%`)
-    if (categoriaId) q = q.eq('categoria_id', Number(categoriaId))
-    // Por categoria vêm todos (são poucas dezenas), para nenhum grupo sair cortado.
-    const ordenada =
-      ordem === 'categoria'
-        ? q
-            .order('bloco_ordem')
-            .order('categoria_ordem')
-            .order('categoria_id')
-            .order('usos', { ascending: false })
-            .limit(1000)
-        : q.order('usos', { ascending: false }).limit(60)
-    ordenada.then(({ data }) => {
-      if (!cancelado) setLista({ ordem, itens: (data ?? []) as Item[] })
-    })
-    return () => {
-      cancelado = true
-    }
-  }, [busca, categoriaId, ordem, versao])
-
-  const linha = (i: Item, comCategoria: boolean) => (
-    <li key={i.id}>
-      <button type="button" className="linha" onClick={() => setAberto(i)}>
-        <span className="texto">
-          <span className="nome">
-            {i.nome} {i.ativo ? '' : '(inativo)'}
-          </span>
-          {comCategoria && <span className="detalhe">{i.categoria}</span>}
-        </span>
-        <span className="valor">{i.lancamentos}</span>
-      </button>
-    </li>
-  )
-
-  return (
-    <>
-      <div className="filtros">
-        <input
-          className="campo"
-          placeholder="Buscar item"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          aria-label="Buscar item"
-        />
-        <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} aria-label="Categoria">
-          <option value="">Todas as categorias</option>
-          {porBloco(categorias.filter((c) => c.pai_id !== null)).map((b) => (
-            <optgroup key={b.bloco} label={b.bloco}>
-              {b.lista.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </div>
-      <div className="ordem-itens">
-        <div className="segmentos pequenos" role="group" aria-label="Ordenar itens">
-          <button type="button" className={ordem === 'usos' ? 'ativo' : undefined} onClick={() => setOrdem('usos')}>
-            Mais usados
-          </button>
-          <button
-            type="button"
-            className={ordem === 'categoria' ? 'ativo' : undefined}
-            onClick={() => setOrdem('categoria')}
-          >
-            Por categoria
-          </button>
-        </div>
-        <p className="origem">
-          {ordem === 'usos'
-            ? 'Os 60 mais usados que casam com a busca.'
-            : 'Todos os que casam com a busca, na ordem dos Resultados.'}{' '}
-          Toque para editar, mover ou mesclar.
-        </p>
-      </div>
-      {lista.ordem === 'usos' ? (
-        <ul className="lista-cadastro">{itens.map((i) => linha(i, true))}</ul>
-      ) : (
-        porBloco(porCategoria(itens)).map((b) => (
-          <section key={b.bloco} className="bloco-cadastro itens-por-categoria">
-            <h2>{b.bloco}</h2>
-            {b.lista.map((c) => (
-              <div key={c.id} className="grupo-itens">
-                <h3>{c.nome}</h3>
-                <ul className="lista-cadastro">{c.itens.map((i) => linha(i, false))}</ul>
-              </div>
-            ))}
-          </section>
-        ))
-      )}
-      {lista.ordem === 'categoria' && itens.length === 0 && <p className="vazio">Nenhum item casa com a busca.</p>}
-      {aberto && (
-        <EditorItem
-          item={aberto}
-          categorias={categorias}
-          onFechar={() => setAberto(null)}
-          onFeito={(m) => {
-            setAberto(null)
-            setVersao((v) => v + 1)
-            avisar(m)
-          }}
-        />
-      )}
-    </>
-  )
-}
-
-type OrdemItens = 'usos' | 'categoria'
-
-/** Categorias na ordem dos Resultados (v_categoria_bloco: bloco, depois a ordem no bloco). */
-function useCategoriasNaOrdem() {
+/** Categorias (grupos inclusive) na ordem dos Resultados (v_categoria_bloco). */
+function useCategoriasNaOrdem(versao: number) {
   const [categorias, setCategorias] = useState<Categoria[]>([])
   useEffect(() => {
     let cancelado = false
@@ -304,8 +149,29 @@ function useCategoriasNaOrdem() {
     return () => {
       cancelado = true
     }
-  }, [])
+  }, [versao])
   return categorias
+}
+
+/** Todos os itens, os mais usados primeiro. */
+function useItens(versao: number) {
+  const [itens, setItens] = useState<Item[]>([])
+  useEffect(() => {
+    let cancelado = false
+    supabase
+      .from('v_item')
+      .select('id,nome,categoria_id,categoria,natureza,usos,ativo,lancamentos')
+      .order('usos', { ascending: false })
+      .order('nome')
+      .limit(2000)
+      .then(({ data }) => {
+        if (!cancelado) setItens((data ?? []) as Item[])
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [versao])
+  return itens
 }
 
 /** Junta em seguida os que têm o mesmo bloco, sem mudar a ordem que veio do banco. */
@@ -320,28 +186,274 @@ function porBloco<T extends { bloco?: string }>(lista: T[]) {
   return blocos
 }
 
-/** Itens (já na ordem dos Resultados) agrupados por categoria. */
-function porCategoria(itens: Item[]) {
-  const grupos: { id: number; nome: string; bloco?: string; itens: Item[] }[] = []
-  for (const i of itens) {
-    const ultimo = grupos[grupos.length - 1]
-    if (ultimo && ultimo.id === i.categoria_id) ultimo.itens.push(i)
-    else grupos.push({ id: i.categoria_id, nome: i.categoria, bloco: i.bloco, itens: [i] })
+// Só para a busca na tela: sem caixa e sem acento.
+const paraBusca = (t: string) =>
+  t
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+
+/**
+ * Uma página para as duas coisas: cada categoria é um cartão com os itens dela.
+ * Tocar num item abre a edição dele; "editar" abre a categoria (nome, ocultar, itens).
+ */
+function CategoriasEItens({ avisar }: { avisar: (m: string) => void }) {
+  const [versao, setVersao] = useState(0)
+  const categorias = useCategoriasNaOrdem(versao)
+  const itens = useItens(versao)
+  const [busca, setBusca] = useState('')
+  const [editandoId, setEditandoId] = useState<number | null>(null)
+  const [itemAberto, setItemAberto] = useState<Item | null>(null)
+
+  function mudou(mensagem: string) {
+    setVersao((v) => v + 1)
+    avisar(mensagem)
   }
-  return grupos
+
+  const termo = paraBusca(busca.trim())
+  const grupos = categorias.filter((c) => c.pai_id === null)
+  // Com busca: a categoria que casa aparece inteira; nas outras, só os itens que casam.
+  const secoes = porBloco(categorias.filter((c) => c.pai_id !== null))
+    .map((b) => ({
+      bloco: b.bloco,
+      grupo: grupos.find((g) => g.bloco === b.bloco),
+      cartoes: b.lista
+        .map((c) => {
+          const daCategoria = itens.filter((i) => i.categoria_id === c.id)
+          const casaNome = !termo || paraBusca(c.nome).includes(termo)
+          const mostrar = casaNome
+            ? daCategoria.filter((i) => i.ativo)
+            : daCategoria.filter((i) => paraBusca(i.nome).includes(termo))
+          return { c, mostrar, visivel: casaNome || mostrar.length > 0 }
+        })
+        .filter((x) => x.visivel),
+    }))
+    .filter((b) => !termo || b.cartoes.length > 0)
+  const editando = categorias.find((c) => c.id === editandoId) ?? null
+
+  return (
+    <>
+      <input
+        className="campo"
+        placeholder="Buscar categoria ou item"
+        value={busca}
+        onChange={(e) => setBusca(e.target.value)}
+        aria-label="Buscar categoria ou item"
+      />
+      <p className="origem">
+        Na ordem dos Resultados. Toque num item para renomear, mover, mesclar ou apagar; em "editar" para
+        renomear ou ocultar a categoria e adicionar itens.
+      </p>
+      {secoes.map(({ bloco, grupo, cartoes }) => (
+        <section key={bloco} className="bloco-cadastro">
+          <h2>{bloco}</h2>
+          {cartoes.map(({ c, mostrar }) => (
+            <div key={c.id} className={c.ativa ? 'cartao-cadastro' : 'cartao-cadastro oculta'}>
+              <div className="cabecalho">
+                <span className="nome-categoria">
+                  {c.nome}
+                  {!c.ativa && <span className="selo-oculta">oculta</span>}
+                </span>
+                <button type="button" className="discreto" onClick={() => setEditandoId(c.id)}>
+                  editar
+                </button>
+              </div>
+              <p className="detalhe itens-da-categoria">
+                {mostrar.length === 0
+                  ? 'Nenhum item ainda.'
+                  : mostrar.map((i, k) => (
+                      <span key={i.id}>
+                        {k > 0 && ' · '}
+                        <button type="button" className="nome-item" onClick={() => setItemAberto(i)}>
+                          {i.nome}
+                          {!i.ativo && ' (inativo)'}
+                        </button>
+                      </span>
+                    ))}
+              </p>
+            </div>
+          ))}
+          {grupo && !termo && (
+            <NovaCategoria
+              bloco={bloco}
+              onCriar={async (nome) => {
+                const { error } = await supabase.from('categoria').insert({
+                  pai_id: grupo.id,
+                  nome,
+                  natureza: grupo.natureza,
+                  destino: grupo.destino,
+                  custo_de_vida: grupo.custo_de_vida,
+                  ordem: 99,
+                })
+                if (error) avisar('Não foi possível criar. Já existe uma categoria com esse nome?')
+                else mudou('Categoria criada.')
+              }}
+            />
+          )}
+        </section>
+      ))}
+      {termo && secoes.length === 0 && <p className="vazio">Nada casa com a busca.</p>}
+
+      {editando && !itemAberto && (
+        <EditorCategoria
+          categoria={editando}
+          itens={itens.filter((i) => i.categoria_id === editando.id)}
+          onFechar={() => setEditandoId(null)}
+          onMudou={mudou}
+          onAbrirItem={setItemAberto}
+        />
+      )}
+      {itemAberto && (
+        <EditorItem
+          item={itemAberto}
+          categorias={categorias}
+          voltarPara={editando?.nome}
+          onFechar={() => setItemAberto(null)}
+          onFeito={(m) => {
+            setItemAberto(null)
+            mudou(m)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** "+ nova categoria" no fim do bloco; vira campo ao tocar. */
+function NovaCategoria({ bloco, onCriar }: { bloco: string; onCriar: (nome: string) => void }) {
+  const [aberto, setAberto] = useState(false)
+  if (!aberto)
+    return (
+      <button type="button" className="link adicionar-categoria" onClick={() => setAberto(true)}>
+        + nova categoria
+      </button>
+    )
+  return (
+    <Adicionar
+      rotulo={`Nova categoria em ${bloco}`}
+      focar
+      onCriar={(nome) => {
+        onCriar(nome)
+        setAberto(false)
+      }}
+      onCancelar={() => setAberto(false)}
+    />
+  )
+}
+
+/** Nome, ocultar e os itens de uma categoria. */
+function EditorCategoria({
+  categoria,
+  itens,
+  onFechar,
+  onMudou,
+  onAbrirItem,
+}: {
+  categoria: Categoria
+  itens: Item[]
+  onFechar: () => void
+  onMudou: (mensagem: string) => void
+  onAbrirItem: (i: Item) => void
+}) {
+  const [nome, setNome] = useState(categoria.nome)
+  const [oculta, setOculta] = useState(!categoria.ativa)
+  const [erro, setErro] = useState<string | null>(null)
+  const mudouAlgo = nome.trim() !== categoria.nome || oculta === categoria.ativa
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onFechar()
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onFechar])
+
+  async function salvar() {
+    setErro(null)
+    if (!nome.trim()) return setErro('Informe o nome.')
+    const { error } = await supabase
+      .from('categoria')
+      .update({ nome: nome.trim(), ativa: !oculta })
+      .eq('id', categoria.id)
+    if (error) return setErro('Não foi possível salvar. Já existe uma categoria com esse nome?')
+    onMudou('Categoria atualizada.')
+  }
+
+  async function criarItem(nomeItem: string) {
+    setErro(null)
+    const { error } = await supabase.from('item').insert({ categoria_id: categoria.id, nome: nomeItem })
+    if (error) setErro(`Já existe um item "${nomeItem}" nesta categoria.`)
+    else onMudou('Item criado.')
+  }
+
+  return (
+    <div
+      className="folha-fundo"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Editar categoria"
+      onClick={(e) => e.target === e.currentTarget && onFechar()}
+    >
+      <div className="folha">
+        <header>
+          <h2>{categoria.nome}</h2>
+          <button type="button" className="fechar" aria-label="Fechar" onClick={onFechar}>
+            ×
+          </button>
+        </header>
+        <p className="origem">{categoria.bloco}. Renomear não altera o histórico.</p>
+
+        <label className="campo-rotulado">
+          Nome
+          <input className="campo" value={nome} onChange={(e) => setNome(e.target.value)} />
+        </label>
+        <label className="marcar">
+          <input type="checkbox" checked={oculta} onChange={(e) => setOculta(e.target.checked)} />
+          Ocultar: some das opções ao lançar e do orçamento (o histórico continua)
+        </label>
+        {mudouAlgo && (
+          <button type="button" className="principal" onClick={salvar}>
+            Salvar
+          </button>
+        )}
+
+        <p className="rotulo">Itens ({itens.length})</p>
+        {itens.length > 0 && (
+          <ul className="lista-cadastro">
+            {itens.map((i) => (
+              <li key={i.id}>
+                <button type="button" className="linha" onClick={() => onAbrirItem(i)}>
+                  <span className="texto">
+                    <span className="nome">
+                      {i.nome} {i.ativo ? '' : '(inativo)'}
+                    </span>
+                  </span>
+                  <span className="valor">{i.lancamentos}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Adicionar rotulo="Novo item" onCriar={criarItem} />
+        {erro && <p className="erro">{erro}</p>}
+      </div>
+    </div>
+  )
 }
 
 function EditorItem({
   item,
   categorias,
+  voltarPara,
   onFechar,
   onFeito,
 }: {
   item: Item
   categorias: Categoria[]
+  /** Nome da categoria aberta por baixo: o × vira "‹ categoria". */
+  voltarPara?: string
   onFechar: () => void
   onFeito: (mensagem: string) => void
 }) {
+  const [confirmarApagar, setConfirmarApagar] = useState(false)
   const [nome, setNome] = useState(item.nome)
   const [categoriaId, setCategoriaId] = useState(item.categoria_id)
   const [ativo, setAtivo] = useState(item.ativo)
@@ -428,11 +540,33 @@ function EditorItem({
     else onFeito(`"${item.nome}" foi juntado a "${destino.nome}".`)
   }
 
+  // Só item sem lançamento se apaga; o banco recusa se ainda estiver numa
+  // recorrência, num orçamento ou num parcelamento.
+  async function apagar() {
+    const { error } = await supabase.from('item').delete().eq('id', item.id)
+    if (error) {
+      setConfirmarApagar(false)
+      setErro('Este item está numa recorrência, num orçamento ou num parcelamento. Desmarque "Aparece nas sugestões" em vez de apagar.')
+    } else onFeito(`"${item.nome}" foi apagado.`)
+  }
+
   return (
-    <div className="folha-fundo" role="dialog" aria-modal="true" aria-label="Editar item">
+    <div
+      className="folha-fundo"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Editar item"
+      onClick={(e) => e.target === e.currentTarget && onFechar()}
+    >
       <div className="folha">
         <header>
-          <h2>Editar item</h2>
+          {voltarPara ? (
+            <button type="button" className="link voltar-folha" onClick={onFechar}>
+              ‹ {voltarPara}
+            </button>
+          ) : (
+            <h2>Editar item</h2>
+          )}
           <button type="button" className="fechar" aria-label="Fechar" onClick={onFechar}>
             ×
           </button>
@@ -515,91 +649,25 @@ function EditorItem({
             </button>
           </div>
         )}
+
+        {item.lancamentos === 0 &&
+          (confirmarApagar ? (
+            <div className="confirmar-apagar">
+              <p>Apagar "{item.nome}"? Nenhum lançamento usa este item.</p>
+              <button type="button" className="perigo" onClick={apagar}>
+                Apagar
+              </button>
+              <button type="button" className="discreto" onClick={() => setConfirmarApagar(false)}>
+                Cancelar
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="link perigo-link" onClick={() => setConfirmarApagar(true)}>
+              Apagar item…
+            </button>
+          ))}
       </div>
     </div>
-  )
-}
-
-// ----------------------------------------------------------- Categorias
-
-function Categorias({ avisar }: { avisar: (m: string) => void }) {
-  const [versao, setVersao] = useState(0)
-  const { categorias, itens } = useEstrutura(versao)
-
-  async function executar(operacao: PromiseLike<{ error: unknown }>, mensagem: string) {
-    const { error } = await operacao
-    avisar(error ? ERRO_PADRAO : mensagem)
-    if (!error) setVersao((v) => v + 1)
-  }
-
-  const grupos = categorias.filter((c) => c.pai_id === null)
-
-  return (
-    <>
-      <p className="origem">
-        Renomear não altera o histórico: os lançamentos apontam para a categoria, não para o nome.
-      </p>
-      {grupos.map((g) => (
-        <section key={g.id} className="bloco-cadastro">
-          <h2>{g.nome}</h2>
-          {categorias
-            .filter((c) => c.pai_id === g.id)
-            .map((c) => (
-              <div key={c.id} className="cartao-cadastro">
-                <div className="cabecalho">
-                  <TextoEditavel
-                    valor={c.nome}
-                    onSalvar={(nome) =>
-                      executar(supabase.from('categoria').update({ nome }).eq('id', c.id), 'Categoria renomeada.')
-                    }
-                  />
-                  <label className="marcar">
-                    <input
-                      type="checkbox"
-                      checked={c.ativa}
-                      onChange={(e) =>
-                        executar(
-                          supabase.from('categoria').update({ ativa: e.target.checked }).eq('id', c.id),
-                          e.target.checked ? 'Categoria reativada.' : 'Categoria inativada.',
-                        )
-                      }
-                    />
-                    ativa
-                  </label>
-                </div>
-                <p className="detalhe itens-da-categoria">
-                  {itens
-                    .filter((i) => i.categoria_id === c.id && i.ativo)
-                    .map((i) => i.nome)
-                    .join(' · ') || 'Nenhum item ainda.'}
-                </p>
-                <Adicionar
-                  rotulo="Novo item"
-                  onCriar={(nome) =>
-                    executar(supabase.from('item').insert({ categoria_id: c.id, nome }), 'Item criado.')
-                  }
-                />
-              </div>
-            ))}
-          <Adicionar
-            rotulo={`Nova categoria em ${g.nome}`}
-            onCriar={(nome) =>
-              executar(
-                supabase.from('categoria').insert({
-                  pai_id: g.id,
-                  nome,
-                  natureza: g.natureza,
-                  destino: g.destino,
-                  custo_de_vida: g.custo_de_vida,
-                  ordem: 99,
-                }),
-                'Categoria criada.',
-              )
-            }
-          />
-        </section>
-      ))}
-    </>
   )
 }
 
@@ -1072,7 +1140,7 @@ function EditorRecorrencia({
 // ---------------------------------------------------------------- Tela
 
 export function Cadastros({ onVoltar }: { onVoltar: () => void }) {
-  const [aba, setAba] = useState<Aba>('itens')
+  const [aba, setAba] = useState<Aba>('categorias')
   const [aviso, setAviso] = useState<string | null>(null)
 
   function avisar(mensagem: string) {
@@ -1081,9 +1149,8 @@ export function Cadastros({ onVoltar }: { onVoltar: () => void }) {
   }
 
   const conteudo: Record<Aba, ReactNode> = {
-    itens: <Itens avisar={avisar} />,
+    categorias: <CategoriasEItens avisar={avisar} />,
     recorrentes: <Recorrentes avisar={avisar} />,
-    categorias: <Categorias avisar={avisar} />,
     contas: <Contas avisar={avisar} />,
     regras: <Regras avisar={avisar} />,
   }

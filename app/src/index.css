@@ -1121,29 +1121,6 @@ select:focus-visible {
   margin: 12px 4px 0;
 }
 
-/* Itens: escolha da ordem e, por categoria, um cartão por categoria dentro do bloco. */
-.ordem-itens {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.ordem-itens .origem {
-  margin: 0;
-}
-
-.grupo-itens {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.grupo-itens h3 {
-  font-size: 0.95rem;
-  font-weight: 600;
-  margin: 4px 4px 0;
-}
-
 .cartao-cadastro {
   background: var(--cartao);
   border: 1px solid var(--linha);
@@ -3633,4 +3610,52 @@ li.movimento.aberto {
 .lista-detalhe .valor {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* Cadastros → Categorias e itens. */
+.cartao-cadastro.oculta {
+  opacity: 0.6;
+}
+
+.nome-categoria {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.selo-oculta {
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--suave);
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+
+button.nome-item {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+button.nome-item:hover {
+  color: var(--texto);
+  text-decoration: underline;
+}
+
+button.link.adicionar-categoria {
+  padding: 2px 4px;
+}
+
+.folha header .voltar-folha {
+  font-size: 0.95rem;
+  align-self: center;
 }
