@@ -165,6 +165,8 @@ A base da análise vertical continua sendo os ganhos de todas as contas. No cart
 - `chave` de cada linha: `l<categoria>`, `c<categoria>` (Poupança e Metas), `k<bolso>`, `b<bloco>` e as dos totais.
 - **`resultados_detalhe(p_chave, p_inicio, p_fim, p_conta_id)`:** os registros por trás de uma linha (ou de um bloco inteiro), como somam no relatório. A tela abre ao clicar no valor; do mês, leva a Lançamentos já filtrado (`#/lancamentos?mes=…&conta=…&categoria=…&guardado=1`).
 
+**Ordem dos Resultados para as outras telas (migration `20261130000003`):** `v_categoria_bloco` diz o bloco de cada categoria e a posição dele (1 Ganhos, 3 Poupança e Investimentos, 4 Metas, 5 Custo de Vida, 6 Fora do Custo de Vida, 7 Descontos, que não entram nos Resultados). `resultados_linhas()` lê dela, e `v_item` ganhou `bloco`, `bloco_ordem` e `categoria_ordem`. Em Cadastros → Itens, o menu de categorias segue essa ordem (separado por bloco), e a lista ordena por uso (os 60 mais usados) ou por categoria (todos, com um título por bloco e por categoria).
+
 ## Acesso
 
 **`membro`** — `user_id` (do provedor de autenticação), `nome`, `papel` (editor | leitor).

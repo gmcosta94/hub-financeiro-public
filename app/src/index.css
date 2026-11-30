@@ -1121,6 +1121,29 @@ select:focus-visible {
   margin: 12px 4px 0;
 }
 
+/* Itens: escolha da ordem e, por categoria, um cartão por categoria dentro do bloco. */
+.ordem-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ordem-itens .origem {
+  margin: 0;
+}
+
+.grupo-itens {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.grupo-itens h3 {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin: 4px 4px 0;
+}
+
 .cartao-cadastro {
   background: var(--cartao);
   border: 1px solid var(--linha);

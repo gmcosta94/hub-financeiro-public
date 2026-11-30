@@ -30,6 +30,9 @@ type Categoria = {
   custo_de_vida: boolean
   ordem: number
   ativa: boolean
+  /** Só em v_categoria_bloco: o bloco dos Resultados e a posição dele. */
+  bloco?: string
+  bloco_ordem?: number
 }
 type ItemResumo = { id: number; categoria_id: number; nome: string; ativo: boolean }
 type Item = {
@@ -41,6 +44,9 @@ type Item = {
   usos: number
   ativo: boolean
   lancamentos: number
+  bloco?: string
+  bloco_ordem?: number
+  categoria_ordem?: number
 }
 type Conta = {
   id: number
@@ -156,27 +162,53 @@ function useEstrutura(versao: number) {
 function Itens({ avisar }: { avisar: (m: string) => void }) {
   const [busca, setBusca] = useState('')
   const [categoriaId, setCategoriaId] = useState('')
+  const [ordem, setOrdem] = useState<OrdemItens>('usos')
   const [versao, setVersao] = useState(0)
-  const [itens, setItens] = useState<Item[]>([])
+  // A lista guarda a ordem em que veio: agrupar por categoria uma lista que ainda está
+  // na ordem de uso (enquanto a nova não chega) repetiria grupos.
+  const [lista, setLista] = useState<{ ordem: OrdemItens; itens: Item[] }>({ ordem: 'usos', itens: [] })
+  const itens = lista.itens
   const [aberto, setAberto] = useState<Item | null>(null)
-  const { categorias } = useEstrutura(0)
+  const categorias = useCategoriasNaOrdem()
 
   useEffect(() => {
     let cancelado = false
     let q = supabase
       .from('v_item')
-      .select('id,nome,categoria_id,categoria,natureza,usos,ativo,lancamentos')
+      .select('id,nome,categoria_id,categoria,natureza,usos,ativo,lancamentos,bloco,bloco_ordem,categoria_ordem')
     if (busca.trim()) q = q.ilike('nome', `%${busca.trim()}%`)
     if (categoriaId) q = q.eq('categoria_id', Number(categoriaId))
-    q.order('usos', { ascending: false })
-      .limit(60)
-      .then(({ data }) => {
-        if (!cancelado) setItens((data ?? []) as Item[])
-      })
+    // Por categoria vêm todos (são poucas dezenas), para nenhum grupo sair cortado.
+    const ordenada =
+      ordem === 'categoria'
+        ? q
+            .order('bloco_ordem')
+            .order('categoria_ordem')
+            .order('categoria_id')
+            .order('usos', { ascending: false })
+            .limit(1000)
+        : q.order('usos', { ascending: false }).limit(60)
+    ordenada.then(({ data }) => {
+      if (!cancelado) setLista({ ordem, itens: (data ?? []) as Item[] })
+    })
     return () => {
       cancelado = true
     }
-  }, [busca, categoriaId, versao])
+  }, [busca, categoriaId, ordem, versao])
+
+  const linha = (i: Item, comCategoria: boolean) => (
+    <li key={i.id}>
+      <button type="button" className="linha" onClick={() => setAberto(i)}>
+        <span className="texto">
+          <span className="nome">
+            {i.nome} {i.ativo ? '' : '(inativo)'}
+          </span>
+          {comCategoria && <span className="detalhe">{i.categoria}</span>}
+        </span>
+        <span className="valor">{i.lancamentos}</span>
+      </button>
+    </li>
+  )
 
   return (
     <>
@@ -190,31 +222,53 @@ function Itens({ avisar }: { avisar: (m: string) => void }) {
         />
         <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)} aria-label="Categoria">
           <option value="">Todas as categorias</option>
-          {categorias
-            .filter((c) => c.pai_id !== null)
-            .map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
+          {porBloco(categorias.filter((c) => c.pai_id !== null)).map((b) => (
+            <optgroup key={b.bloco} label={b.bloco}>
+              {b.lista.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nome}
+                </option>
+              ))}
+            </optgroup>
+          ))}
         </select>
       </div>
-      <p className="origem">Os 60 mais usados que casam com a busca. Toque para editar, mover ou mesclar.</p>
-      <ul className="lista-cadastro">
-        {itens.map((i) => (
-          <li key={i.id}>
-            <button type="button" className="linha" onClick={() => setAberto(i)}>
-              <span className="texto">
-                <span className="nome">
-                  {i.nome} {i.ativo ? '' : '(inativo)'}
-                </span>
-                <span className="detalhe">{i.categoria}</span>
-              </span>
-              <span className="valor">{i.lancamentos}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="ordem-itens">
+        <div className="segmentos pequenos" role="group" aria-label="Ordenar itens">
+          <button type="button" className={ordem === 'usos' ? 'ativo' : undefined} onClick={() => setOrdem('usos')}>
+            Mais usados
+          </button>
+          <button
+            type="button"
+            className={ordem === 'categoria' ? 'ativo' : undefined}
+            onClick={() => setOrdem('categoria')}
+          >
+            Por categoria
+          </button>
+        </div>
+        <p className="origem">
+          {ordem === 'usos'
+            ? 'Os 60 mais usados que casam com a busca.'
+            : 'Todos os que casam com a busca, na ordem dos Resultados.'}{' '}
+          Toque para editar, mover ou mesclar.
+        </p>
+      </div>
+      {lista.ordem === 'usos' ? (
+        <ul className="lista-cadastro">{itens.map((i) => linha(i, true))}</ul>
+      ) : (
+        porBloco(porCategoria(itens)).map((b) => (
+          <section key={b.bloco} className="bloco-cadastro itens-por-categoria">
+            <h2>{b.bloco}</h2>
+            {b.lista.map((c) => (
+              <div key={c.id} className="grupo-itens">
+                <h3>{c.nome}</h3>
+                <ul className="lista-cadastro">{c.itens.map((i) => linha(i, false))}</ul>
+              </div>
+            ))}
+          </section>
+        ))
+      )}
+      {lista.ordem === 'categoria' && itens.length === 0 && <p className="vazio">Nenhum item casa com a busca.</p>}
       {aberto && (
         <EditorItem
           item={aberto}
@@ -229,6 +283,52 @@ function Itens({ avisar }: { avisar: (m: string) => void }) {
       )}
     </>
   )
+}
+
+type OrdemItens = 'usos' | 'categoria'
+
+/** Categorias na ordem dos Resultados (v_categoria_bloco: bloco, depois a ordem no bloco). */
+function useCategoriasNaOrdem() {
+  const [categorias, setCategorias] = useState<Categoria[]>([])
+  useEffect(() => {
+    let cancelado = false
+    supabase
+      .from('v_categoria_bloco')
+      .select('id,pai_id,nome,natureza,destino,custo_de_vida,ordem,ativa,bloco,bloco_ordem')
+      .order('bloco_ordem')
+      .order('ordem')
+      .order('id')
+      .then(({ data }) => {
+        if (!cancelado) setCategorias((data ?? []) as Categoria[])
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [])
+  return categorias
+}
+
+/** Junta em seguida os que têm o mesmo bloco, sem mudar a ordem que veio do banco. */
+function porBloco<T extends { bloco?: string }>(lista: T[]) {
+  const blocos: { bloco: string; lista: T[] }[] = []
+  for (const x of lista) {
+    const nome = x.bloco ?? ''
+    const ultimo = blocos[blocos.length - 1]
+    if (ultimo && ultimo.bloco === nome) ultimo.lista.push(x)
+    else blocos.push({ bloco: nome, lista: [x] })
+  }
+  return blocos
+}
+
+/** Itens (já na ordem dos Resultados) agrupados por categoria. */
+function porCategoria(itens: Item[]) {
+  const grupos: { id: number; nome: string; bloco?: string; itens: Item[] }[] = []
+  for (const i of itens) {
+    const ultimo = grupos[grupos.length - 1]
+    if (ultimo && ultimo.id === i.categoria_id) ultimo.itens.push(i)
+    else grupos.push({ id: i.categoria_id, nome: i.categoria, bloco: i.bloco, itens: [i] })
+  }
+  return grupos
 }
 
 function EditorItem({
