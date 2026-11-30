@@ -24,8 +24,9 @@ const ENDERECO: Record<Tela, string> = {
   carteira: 'investimentos',
   cadastros: 'cadastros',
 }
+// Depois do "?" vêm filtros para a tela (Resultados abre Lançamentos assim).
 function telaDoEndereco(): Tela {
-  const h = window.location.hash.replace(/^#\/?/, '')
+  const h = window.location.hash.replace(/^#\/?/, '').split('?')[0]
   return (Object.keys(ENDERECO) as Tela[]).find((t) => ENDERECO[t] === h) ?? 'paineis'
 }
 // Cor de cada tela (index.css, "--area-*"): o horizonte de tempo do dinheiro.
@@ -70,7 +71,11 @@ export default function App() {
   useEffect(() => {
     const voltar = () => setTelaAtual(telaDoEndereco())
     window.addEventListener('popstate', voltar)
-    return () => window.removeEventListener('popstate', voltar)
+    window.addEventListener('hashchange', voltar)
+    return () => {
+      window.removeEventListener('popstate', voltar)
+      window.removeEventListener('hashchange', voltar)
+    }
   }, [])
 
   const userId = sessao?.user.id

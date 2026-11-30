@@ -79,6 +79,8 @@ Decidido em 13/11/2026 (substitui a decisão de 11/11): projetos têm alvo nomin
 Saldo estimado = saldo de partida corrigido pelo CDI + aportes − resgates no bolso, cada um corrigido desde a sua data, − gastos pagos com o dinheiro do projeto. Entra o que é posterior ao ponto de partida (no mesmo dia, o que foi registrado depois dele). "Corrigir saldo" (`corrigir_saldo_projeto`) troca o ponto de partida pelo saldo real do banco.
 
 Projeto que acaba com dinheiro no bolso: ao marcá-lo como realizado ou cancelado, o app pergunta o que foi feito com o saldo (`liquidar_projeto`, com o saldo estimado no dia escolhido). Liquidar = o dinheiro foi resgatado e já gasto: vira um gasto em Projetos Realizados pago com o projeto (zera o bolso e não entra no mês). Passar para outro projeto = resgate deste e aporte no outro, no mesmo dia. Continuar guardado = o saldo segue no patrimônio.
+
+Aportes e resgates (`transferencia` dos tipos aporte e resgate) têm histórico por bolso em `v_movimento_bolso`, mostrado no cartão da reserva e no editor de cada projeto; `conta_no_saldo` diz se o registro entra no saldo estimado (os de antes do saldo de partida já estão dentro do saldo informado, pela mesma `depois_do_saldo`). `editar_transferencia(id, valor, data, tipo)` corrige valor, data (com a competência) e sentido; apagar é direto na tabela. Em Lançamentos eles ficam no fim do mês, em "Guardado e resgatado no mês", com um atalho no topo.
 Gasto do projeto = lançamento em Projetos Realizados com `projeto_id`. Com `pago_com_projeto` baixa o saldo e fica fora do mês; sem, entra em Metas no mês. Os dois contam como já gasto.
 Funções: `projetos_situacao` (alvo, separado, já gasto, falta, aporte necessário), `projecao_projetos` (mês a mês), `criar_projeto`, `editar_projeto`, `corrigir_saldo_projeto`, `apagar_projeto` (recusa se houver aportes ou resgates; gastos ligados ficam, sem o projeto), `fator_cdi`, `cdi_mensal_projetado`. O aporte necessário é o `PMT` da planilha (pagamento no início do mês, prazo por `DATEDIF`), com o prazo contado do maior entre o mês atual e o início.
 
@@ -134,7 +136,7 @@ Funções: `patrimonio_atual` (investimentos a mercado por bolso, reserva e proj
 - **Linhas do relatório:**
   - `tipo` `linha`: cada linha de `resultado_mes`;
   - `tipo` `bloco`: o subtotal de cada bloco;
-  - `tipo` `total`: Renda líquida, Investido + gasto e Saldo.
+  - `tipo` `total`: Investido + gasto, Saldo do mês, Resgates da reserva e Saldo total (até a migration `20261130000002`: Renda líquida, Investido + gasto e Saldo).
 - **Colunas de cada célula:** `orcado`, `realizado`, `anterior` (o realizado do mês anterior) e `ganhos` (os ganhos realizados do período).
 - **`sentido`:** diz a cor da variação.
   - `1`: mais é melhor (ganhos, investimentos, metas, renda líquida e saldo);
@@ -153,6 +155,15 @@ Funções: `patrimonio_atual` (investimentos a mercado por bolso, reserva e proj
 - o orçado nulo, porque o orçamento não é por conta.
 
 A base da análise vertical continua sendo os ganhos de todas as contas. No cartão, o "Investido + gasto" do mês é o valor da fatura.
+
+**Linhas abertas, resgates da reserva e detalhe (migration `20261130000002`):** `resultados_ano` passa a montar as linhas com `resultados_linhas()` e `resultados_registros()`, sem usar `resultado_mes` (que segue igual para Orçamento e Painéis).
+
+- Sem Descontos e sem Renda líquida.
+- Poupança e Investimentos e Metas abrem em linhas: as categorias do grupo (o seguro de vida, por exemplo) e cada bolso, com aportes − resgates do mês. O orçado feito no grupo inteiro aparece só no bloco.
+- Os resgates da Reserva de Emergência saem da Poupança e ficam na linha "Resgates da reserva". Assim, aplicar e resgatar no mesmo mês aparecem os dois. Resgates dos outros bolsos (carteiras, projetos) continuam descontados no próprio bolso.
+- Totais, nesta ordem: Investido + gasto, **Saldo do mês** (ganhos − tudo o que foi investido ou gasto), Resgates da reserva e **Saldo total** (saldo do mês + resgates da reserva, igual ao antigo Saldo).
+- `chave` de cada linha: `l<categoria>`, `c<categoria>` (Poupança e Metas), `k<bolso>`, `b<bloco>` e as dos totais.
+- **`resultados_detalhe(p_chave, p_inicio, p_fim, p_conta_id)`:** os registros por trás de uma linha (ou de um bloco inteiro), como somam no relatório. A tela abre ao clicar no valor; do mês, leva a Lançamentos já filtrado (`#/lancamentos?mes=…&conta=…&categoria=…&guardado=1`).
 
 ## Acesso
 

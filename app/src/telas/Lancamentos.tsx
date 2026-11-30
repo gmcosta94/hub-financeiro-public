@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { competenciaAtual, nomeDoDia, nomeDoMes, reais, somarMeses } from '../lib/formato'
 import { NovoLancamento, type LancamentoEditavel } from './NovoLancamento'
 import { FiltroCategorias } from './FiltroCategorias'
+import { LinhaMovimento } from './HistoricoBolso'
 
 // Linha da view v_lancamento.
 type Lancamento = LancamentoEditavel & {
@@ -40,16 +41,38 @@ type Resultado = {
   erro: string | null
 }
 
+/**
+ * Filtros que vêm no endereço (#/lancamentos?mes=…&conta=…&categoria=…&guardado=1),
+ * quando Resultados abre esta tela a partir de um número. Lidos uma vez, ao abrir; o
+ * endereço volta a ser só o da aba.
+ */
+function filtrosDoEndereco() {
+  const [, busca] = window.location.hash.split('?')
+  if (!busca) return null
+  const p = new URLSearchParams(busca)
+  window.history.replaceState(null, '', window.location.hash.split('?')[0])
+  const mes = p.get('mes')
+  return {
+    mes: mes && /^\d{4}-\d{2}-01$/.test(mes) ? mes : null,
+    conta: p.get('conta') ?? '',
+    categorias: new Set(p.getAll('categoria')),
+    guardado: p.get('guardado') === '1',
+  }
+}
+
 export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
-  const [competencia, setCompetencia] = useState(competenciaAtual)
+  const [filtrosIniciais] = useState(filtrosDoEndereco)
+  const [competencia, setCompetencia] = useState(() => filtrosIniciais?.mes ?? competenciaAtual())
   const [soPendentes, setSoPendentes] = useState(false)
   const [folha, setFolha] = useState<{ editar?: Lancamento } | null>(null)
   const [versao, setVersao] = useState(0) // muda a cada gravação, para recarregar
   const [aviso, setAviso] = useState<string | null>(null)
   const [apagando, setApagando] = useState<number | null>(null) // transferência aguardando confirmação
   const [resultado, setResultado] = useState<Resultado | null>(null)
-  const [conta, setConta] = useState('')
-  const [categorias, setCategorias] = useState<Set<string>>(() => new Set())
+  const [conta, setConta] = useState(filtrosIniciais?.conta ?? '')
+  const [categorias, setCategorias] = useState<Set<string>>(() => filtrosIniciais?.categorias ?? new Set())
+  // Veio de Resultados com aportes ou resgates: rola até a lista deles quando carregar.
+  const rolarGuardado = useRef(filtrosIniciais?.guardado ?? false)
 
   // A chave identifica o que está na tela; enquanto o resultado guardado for
   // de outra chave, a tela mostra "Carregando".
@@ -106,6 +129,11 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   }, [podeEditar])
 
   const atual = resultado?.chave === chave ? resultado : null
+  useEffect(() => {
+    if (!rolarGuardado.current || !atual) return
+    rolarGuardado.current = false
+    document.getElementById('guardado-no-mes')?.scrollIntoView({ behavior: 'smooth' })
+  }, [atual])
   const linhas = atual?.linhas ?? null
   const transferencias = atual?.transferencias ?? []
   const pendentes = resultado?.pendentes ?? 0 // mantém o último número enquanto recarrega
@@ -217,6 +245,19 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
               </div>
             </section>
 
+            {transferencias.length > 0 && (
+              <button
+                type="button"
+                className="faixa-guardado"
+                onClick={() => document.getElementById('guardado-no-mes')?.scrollIntoView({ behavior: 'smooth' })}
+              >
+                {transferencias.length === 1
+                  ? '1 aporte ou resgate no mês'
+                  : `${transferencias.length} aportes e resgates no mês`}
+                <span aria-hidden="true">↓</span>
+              </button>
+            )}
+
             <section className="filtros">
               <select aria-label="Conta" value={conta} onChange={(e) => setConta(e.target.value)}>
                 <option value="">Todas as contas</option>
@@ -294,45 +335,58 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
         ))}
 
         {transferencias.length > 0 && (
-          <section className="dia">
+          <section className="dia" id="guardado-no-mes">
             <h2>Guardado e resgatado no mês</h2>
             <ul>
-              {transferencias.map((t) => (
-                <li key={t.id}>
-                  <div className="linha">
-                    <span className="texto">
-                      <span className="nome">{t.bolso ?? t.descricao ?? 'Sem destino'}</span>
-                      <span className="detalhe">
-                        {ROTULO_TRANSFERENCIA[t.tipo] ?? t.tipo} · {nomeDoDia(t.data)}
-                      </span>
-                    </span>
-                    <span className="valor">
-                      {t.tipo === 'resgate' ? '−' : ''}
-                      {reais(t.valor)}
-                    </span>
-                    {podeEditar &&
-                      (apagando === t.id ? (
-                        <span className="acoes">
-                          <button type="button" className="perigo" onClick={() => apagarTransferencia(t.id)}>
-                            Apagar
-                          </button>
-                          <button type="button" className="discreto" onClick={() => setApagando(null)}>
-                            Não
-                          </button>
+              {transferencias.map((t) =>
+                t.tipo === 'aporte' || t.tipo === 'resgate' ? (
+                  <LinhaMovimento
+                    key={t.id}
+                    mov={t}
+                    podeEditar={podeEditar}
+                    diaDoMes={nomeDoDia(t.data)}
+                    onMudou={(m) => {
+                      setVersao((v) => v + 1)
+                      avisar(m)
+                    }}
+                  />
+                ) : (
+                  <li key={t.id}>
+                    <div className="linha">
+                      <span className="texto">
+                        <span className="nome">{t.bolso ?? t.descricao ?? 'Sem destino'}</span>
+                        <span className="detalhe">
+                          {ROTULO_TRANSFERENCIA[t.tipo] ?? t.tipo} · {nomeDoDia(t.data)}
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="discreto"
-                          aria-label="Apagar transferência"
-                          onClick={() => setApagando(t.id)}
-                        >
-                          ×
-                        </button>
-                      ))}
-                  </div>
-                </li>
-              ))}
+                      </span>
+                      <span className="valor">
+                        {t.tipo === 'resgate' ? '−' : ''}
+                        {reais(t.valor)}
+                      </span>
+                      {podeEditar &&
+                        (apagando === t.id ? (
+                          <span className="acoes">
+                            <button type="button" className="perigo" onClick={() => apagarTransferencia(t.id)}>
+                              Apagar
+                            </button>
+                            <button type="button" className="discreto" onClick={() => setApagando(null)}>
+                              Não
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="discreto"
+                            aria-label="Apagar transferência"
+                            onClick={() => setApagando(t.id)}
+                          >
+                            ×
+                          </button>
+                        ))}
+                    </div>
+                  </li>
+                ),
+              )}
             </ul>
           </section>
         )}

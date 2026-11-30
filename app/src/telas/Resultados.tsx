@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { competenciaAtual, reais } from '../lib/formato'
+import { competenciaAtual, mesCurto, nomeDoDia, reais } from '../lib/formato'
 
-// Uma célula do relatório: uma linha (categoria, bloco ou total) num mês, ou no total
-// do ano (competencia nula). Regras e somas vêm prontas de resultados_ano().
+// Uma célula do relatório: uma linha (categoria, bolso, bloco ou total) num mês, ou no
+// total do ano (competencia nula). Regras e somas vêm prontas de resultados_ano(); o
+// que está por trás de cada número, de resultados_detalhe() (clicar no valor).
 type Celula = {
   competencia: string | null
   tipo: 'linha' | 'bloco' | 'total'
@@ -94,6 +95,8 @@ export function Resultados() {
   const [mesAtual] = useState(competenciaAtual)
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
   const [dados, setDados] = useState<{ ano: number; conta: number | null; celulas: Celula[]; erro: string | null } | null>(null)
+  // Célula aberta no detalhe: a linha e o mês (nulo = total do ano).
+  const [detalhe, setDetalhe] = useState<{ chave: string; nome: string; mes: string | null } | null>(null)
 
   useEffect(() => {
     let cancelado = false
@@ -170,7 +173,7 @@ export function Resultados() {
     const vazia = (l: Linha) => meses.every((m) => !l.porMes.get(m)?.realizado && !l.porMes.get(m)?.orcado)
     const linhasDoBloco = (b: string | null) => todas.filter((l) => l.tipo === 'linha' && l.bloco === b && !vazia(l))
     // Filtrado por meio de pagamento, some também o bloco ou total sem nada no ano
-    // (Ganhos e Descontos num cartão, por exemplo).
+    // (Ganhos num cartão, por exemplo).
     const filtrado = dados?.conta !== null && dados?.conta !== undefined
     const zerada = (l: Linha) => meses.every((m) => !l.porMes.get(m)?.realizado)
     const linhas = todas.filter(
@@ -282,7 +285,7 @@ export function Resultados() {
                 const recolhivel = l.tipo === 'bloco' && blocosComLinhas.has(l.bloco)
                 const aberto = !(l.bloco && recolhidos.has(l.bloco))
                 return (
-                  <tr key={l.chave} className={`tipo-${l.tipo}`}>
+                  <tr key={l.chave} className={`tipo-${l.tipo} linha-${l.chave}`}>
                     <th scope="row" className="nome">
                       {recolhivel ? (
                         <button type="button" aria-expanded={aberto} onClick={() => alternar(l.bloco as string)}>
@@ -296,9 +299,21 @@ export function Resultados() {
                       )}
                     </th>
                     {meses.map((m) => (
-                      <CelulaValor key={m} c={l.porMes.get(m)} modo={modo} rotulo={`${l.nome}, ${MESES[Number(m.slice(5, 7)) - 1]}`} />
+                      <CelulaValor
+                        key={m}
+                        c={l.porMes.get(m)}
+                        modo={modo}
+                        rotulo={`${l.nome}, ${MESES[Number(m.slice(5, 7)) - 1]}`}
+                        onAbrir={temDetalhe(l) ? () => setDetalhe({ chave: l.chave, nome: l.nome, mes: m }) : undefined}
+                      />
                     ))}
-                    <CelulaValor c={l.total} modo={modo} rotulo={`${l.nome}, total`} total />
+                    <CelulaValor
+                      c={l.total}
+                      modo={modo}
+                      rotulo={`${l.nome}, total`}
+                      total
+                      onAbrir={temDetalhe(l) ? () => setDetalhe({ chave: l.chave, nome: l.nome, mes: null }) : undefined}
+                    />
                   </tr>
                 )
               })}
@@ -306,22 +321,184 @@ export function Resultados() {
           </table>
         </div>
       )}
+
+      {detalhe && dados && meses.length > 0 && (
+        <DetalheCelula
+          chave={detalhe.chave}
+          nome={detalhe.nome}
+          mes={detalhe.mes}
+          inicio={meses[0]}
+          fim={meses[meses.length - 1]}
+          conta={dados.conta}
+          nomeConta={contas.find((c) => c.id === dados.conta)?.nome ?? null}
+          onFechar={() => setDetalhe(null)}
+        />
+      )}
     </main>
   )
 }
 
-function CelulaValor({ c, modo, rotulo, total }: { c: Celula | undefined | null; modo: Modo; rotulo: string; total?: boolean }) {
+/** Linhas cujo número se abre nos registros: categorias, bolsos, blocos e os resgates da reserva. */
+const temDetalhe = (l: Linha) => l.tipo !== 'total' || l.chave === 'resgates_reserva'
+
+function CelulaValor({
+  c,
+  modo,
+  rotulo,
+  total,
+  onAbrir,
+}: {
+  c: Celula | undefined | null
+  modo: Modo
+  rotulo: string
+  total?: boolean
+  onAbrir?: () => void
+}) {
   const comp = comparar(c, modo)
   return (
     <td className={total ? 'col-total' : undefined} title={dica(c, rotulo)}>
       {c && c.realizado !== null ? (
         <>
-          <span className="valor">{valor(c.realizado)}</span>
+          {onAbrir && Math.round(c.realizado * 100) !== 0 ? (
+            <button type="button" className="valor abrir-detalhe" aria-label={`Ver os lançamentos de ${rotulo}`} onClick={onAbrir}>
+              {valor(c.realizado)}
+            </button>
+          ) : (
+            <span className="valor">{valor(c.realizado)}</span>
+          )}
           {comp && <small className={comp.classe}>{comp.texto}</small>}
         </>
       ) : (
         <span className="valor vazio-celula">–</span>
       )}
     </td>
+  )
+}
+
+type Registro = {
+  origem: 'lancamento' | 'transferencia'
+  id: number
+  competencia: string
+  data: string
+  descricao: string | null
+  detalhe: string | null
+  conta: string | null
+  valor: number
+}
+
+/**
+ * O que está por trás de um número de Resultados: os lançamentos (e aportes ou
+ * resgates) da linha no mês, ou no ano. Do mês, leva à aba Lançamentos já filtrada.
+ */
+function DetalheCelula({
+  chave,
+  nome,
+  mes,
+  inicio,
+  fim,
+  conta,
+  nomeConta,
+  onFechar,
+}: {
+  chave: string
+  nome: string
+  mes: string | null
+  inicio: string
+  fim: string
+  conta: number | null
+  nomeConta: string | null
+  onFechar: () => void
+}) {
+  const [registros, setRegistros] = useState<Registro[] | null>(null)
+  const [erro, setErro] = useState(false)
+
+  useEffect(() => {
+    let cancelado = false
+    supabase
+      .rpc('resultados_detalhe', {
+        p_chave: chave,
+        p_inicio: mes ?? inicio,
+        p_fim: mes ?? fim,
+        ...(conta === null ? {} : { p_conta_id: conta }),
+      })
+      .then(({ data, error }) => {
+        if (cancelado) return
+        if (error) setErro(true)
+        else setRegistros(((data ?? []) as Registro[]).map((r) => ({ ...r, valor: Number(r.valor) })))
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [chave, mes, inicio, fim, conta])
+
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onFechar()
+    }
+    document.addEventListener('keydown', esc)
+    return () => document.removeEventListener('keydown', esc)
+  }, [onFechar])
+
+  const soma = (registros ?? []).reduce((t, r) => t + r.valor, 0)
+  const periodo = mes ? mesCurto(mes) : inicio === fim ? mesCurto(inicio) : `${mesCurto(inicio)} a ${mesCurto(fim)}`
+
+  // Lançamentos do mês com o mesmo filtro: meio de pagamento e as categorias dos
+  // registros; aportes e resgates ficam na lista do fim do mês, e a tela rola até lá.
+  function abrirLancamentos() {
+    if (!mes || !registros) return
+    const p = new URLSearchParams({ mes })
+    if (nomeConta) p.set('conta', nomeConta)
+    for (const c of new Set(registros.filter((r) => r.origem === 'lancamento').map((r) => r.detalhe ?? ''))) p.append('categoria', c)
+    if (registros.some((r) => r.origem === 'transferencia')) p.set('guardado', '1')
+    window.location.hash = `#/lancamentos?${p.toString()}`
+  }
+
+  return (
+    <div className="folha-fundo" role="dialog" aria-modal="true" aria-label={`${nome}, ${periodo}`} onClick={onFechar}>
+      <div className="folha detalhe-resultado" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>
+            {nome}
+            <small>
+              {periodo}
+              {nomeConta ? ` · ${nomeConta}` : ''}
+            </small>
+          </h2>
+          <button type="button" className="fechar" aria-label="Fechar" onClick={onFechar}>
+            ×
+          </button>
+        </header>
+        {erro && <p className="erro">Não foi possível carregar os lançamentos.</p>}
+        {!erro && registros === null && <p className="vazio">Carregando…</p>}
+        {registros && registros.length === 0 && <p className="vazio">Nada registrado.</p>}
+        {registros && registros.length > 0 && (
+          <>
+            <p className="soma-detalhe">
+              {registros.length} {registros.length === 1 ? 'registro' : 'registros'} · <strong>{reais(soma)}</strong>
+            </p>
+            <ul className="lista-detalhe">
+              {registros.map((r) => (
+                <li key={`${r.origem}${r.id}`}>
+                  <span className="texto">
+                    <span className="nome">{r.descricao ?? 'Sem descrição'}</span>
+                    <span className="detalhe">
+                      {[mes ? nomeDoDia(r.data) : `${nomeDoDia(r.data)} (${mesCurto(r.competencia)})`, r.detalhe, r.conta]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  </span>
+                  <span className={r.valor < 0 ? 'valor estorno' : 'valor'}>{reais(r.valor)}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {mes && registros && registros.length > 0 && (
+          <button type="button" className="secundario" onClick={abrirLancamentos}>
+            Ver em Lançamentos
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

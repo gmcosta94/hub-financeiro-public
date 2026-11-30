@@ -4,13 +4,14 @@ import { centavosTexto, hojeISO, lerDigitado, mesCurto, reais } from '../lib/for
 import { Cartao } from '../lib/graficos'
 import type { DadosReserva } from '../lib/investimentos'
 import { EditorProjeto } from './Projetos'
+import { HistoricoBolso } from './HistoricoBolso'
 
 /**
  * Reserva de emergência, na aba Investimentos ao lado da aposentadoria: quanto tem,
  * o objetivo e até quando, e o aporte mensal para chegar lá. No banco ela tem alvo e
  * prazo como um projeto (projetos_situacao estima o saldo pelo CDI), mas não aparece
  * em Projetos. Aplicar e resgatar gravam um "Guardar" no bolso da reserva, que
- * aparece na lista do mês em Lançamentos.
+ * aparece na lista do mês em Lançamentos e no histórico do próprio cartão.
  */
 
 const pct = (v: number, casas = 0) => `${(v * 100).toFixed(casas).replace('.', ',')}%`
@@ -25,11 +26,14 @@ export function Reserva({
   onMudou: (aviso: string) => void
 }) {
   const [folha, setFolha] = useState<'aporte' | 'resgate' | 'editar' | 'definir' | null>(null)
+  const [historico, setHistorico] = useState(false)
+  const [versao, setVersao] = useState(0) // recarrega o histórico depois de aplicar ou resgatar
   if (dados.bolsoId === null) return null
   const r = dados.reserva
 
   function salvo(m: string) {
     setFolha(null)
+    setVersao((v) => v + 1)
     onMudou(m)
   }
 
@@ -101,6 +105,12 @@ export function Reserva({
           </button>
         </div>
       )}
+      <details className="historico" open={historico} onToggle={(e) => setHistorico(e.currentTarget.open)}>
+        <summary>Aplicações e resgates</summary>
+        {historico && (
+          <HistoricoBolso bolsoId={dados.bolsoId} podeEditar={podeEditar} versao={versao} onMudou={onMudou} />
+        )}
+      </details>
 
       {folha === 'editar' && r && <EditorProjeto projeto={r} reserva onFechar={() => setFolha(null)} onSalvo={salvo} />}
       {folha === 'definir' && !r && (

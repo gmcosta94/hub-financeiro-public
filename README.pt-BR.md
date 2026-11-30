@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase com RLS · Cloudflare · dados abe
 
 <sub>Todas as telas usam dados fictícios.</sub>
 
-> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (37 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
+> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (38 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
 
 ## O problema
 
@@ -79,7 +79,7 @@ No celular o app é instalável (PWA), e uma compra é registrada em poucos segu
 - `competencia_de()`: a que mês do orçamento uma compra no cartão pertence, pelo dia de fechamento do cartão.
 - `lancar_parcelado()`: a compra parcelada lançada uma vez vira uma linha por fatura, ligadas à compra.
 - `regra_categorizacao` + `normalizar()`: regras de categorização aprendidas do histórico e de cada correção feita à mão (dois terços dos lançamentos são categorizados sozinhos, com ~97% de acerto).
-- `resultado_mes()` / `resultados_ano()`: realizado × orçado de cada linha, com o mês anterior, os ganhos como base da análise vertical e um filtro opcional por meio de pagamento.
+- `resultado_mes()` / `resultados_ano()`: realizado × orçado de cada linha, com o mês anterior, os ganhos como base da análise vertical e um filtro opcional por meio de pagamento; `resultados_detalhe()` lista os lançamentos por trás de qualquer número (clique no valor em Resultados).
 - `projetos_situacao()`: o saldo de cada projeto estimado pelo CDI de cada mês e o aporte necessário até o prazo.
 - `alocacao_carteira()` / `sugestao_aporte()`: peso de cada ativo × meta, e como dividir o próximo aporte para a carteira caminhar para a meta sem vender nada.
 - `taxa_interna()` + `fator_ipca()`: taxa interna de retorno desde o primeiro aporte, nominal e real (descontado o IPCA).

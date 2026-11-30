@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { competenciaAtual, mesCurto, paraNumero, reais } from '../lib/formato'
 import { atualizarCdi } from '../lib/indices'
 import { Cartao, Linhas } from '../lib/graficos'
+import { HistoricoBolso } from './HistoricoBolso'
 
 /**
  * Projetos: alvo, já separado (saldo estimado pelo CDI), já gasto, quanto falta e
@@ -590,6 +591,13 @@ export function EditorProjeto({
               </button>
             </div>
           </>
+        )}
+
+        {projeto && !reserva && (
+          <details className="historico">
+            <summary>Aportes e resgates</summary>
+            <HistoricoBolso bolsoId={projeto.bolso_id} podeEditar onMudou={onSalvo} />
+          </details>
         )}
 
         {projeto &&

@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase with RLS · Cloudflare · Central 
 
 <sub>The app's interface is in Portuguese. All screens use fictional data.</sub>
 
-> Public showcase. Development happens in a private repository since November 11, 2026 (37 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
+> Public showcase. Development happens in a private repository since November 11, 2026 (38 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
 
 ## The problem
 
@@ -79,7 +79,7 @@ On mobile the app is installable (PWA), and a purchase is recorded in a few seco
 - `competencia_de()`: which budget month a card purchase belongs to, from the card's closing day.
 - `lancar_parcelado()`: an installment purchase entered once becomes one row per bill, linked to the purchase.
 - `regra_categorizacao` + `normalizar()`: categorization rules learned from history and from every manual correction (two thirds of entries are categorized automatically, with ~97% accuracy).
-- `resultado_mes()` / `resultados_ano()`: actual versus budget for every line, with the previous month, income as the base for vertical analysis and an optional payment-method filter.
+- `resultado_mes()` / `resultados_ano()`: actual versus budget for every line, with the previous month, income as the base for vertical analysis and an optional payment-method filter; `resultados_detalhe()` lists the entries behind any number (click a value in Results).
 - `projetos_situacao()`: each project's balance estimated with the monthly CDI rate (the Brazilian interbank rate) and the contribution needed until its deadline.
 - `alocacao_carteira()` / `sugestao_aporte()`: weight per asset versus target, and how to split the next contribution so the portfolio moves toward the target without selling.
 - `taxa_interna()` + `fator_ipca()`: internal rate of return since the first contribution, nominal and real (inflation-adjusted with IPCA).

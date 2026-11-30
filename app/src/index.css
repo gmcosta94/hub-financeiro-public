@@ -3442,3 +3442,172 @@ button.link.perigo-link {
   padding: 6px 8px;
   font-size: 0.9rem;
 }
+
+/* Aportes e resgates: atalho no topo do mês, histórico do bolso e edição na linha. */
+.faixa-guardado {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px 14px;
+  display: flex;
+  justify-content: space-between;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--cartao);
+  color: var(--suave);
+  font-size: 0.85rem;
+}
+
+#guardado-no-mes {
+  scroll-margin-top: 16px;
+}
+
+details.historico {
+  margin-top: 12px;
+  border-top: 1px solid var(--linha);
+  padding-top: 8px;
+}
+
+details.historico summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--suave);
+  padding: 4px 0;
+}
+
+.historico-bolso {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.historico-bolso ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.historico-bolso li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.historico-bolso .linha {
+  padding: 8px 0;
+}
+
+.historico-bolso > .discreto {
+  align-self: flex-start;
+}
+
+li.movimento.aberto {
+  background: var(--fundo);
+}
+
+.editor-movimento {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 12px;
+}
+
+.historico-bolso .editor-movimento {
+  padding: 4px 0 12px;
+}
+
+.editor-movimento .segmentos.pequenos {
+  min-width: 0;
+  width: 100%;
+}
+
+.editor-movimento label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--suave);
+}
+
+.botoes-movimento {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.botoes-movimento .principal {
+  padding: 10px 18px;
+}
+
+.botoes-movimento .perigo-link {
+  margin-left: auto;
+}
+
+/* Resultados: o valor abre os lançamentos por trás dele. */
+.tabela-resultados button.abrir-detalhe {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+
+.tabela-resultados button.abrir-detalhe:hover,
+.tabela-resultados button.abrir-detalhe:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* Resgates da reserva: entre os dois saldos, sem o peso de um total. */
+.tabela-resultados tr.linha-resgates_reserva th,
+.tabela-resultados tr.linha-resgates_reserva td {
+  background: var(--cartao);
+  font-weight: 400;
+  color: var(--suave);
+}
+
+.detalhe-resultado h2 small {
+  display: block;
+  margin-top: 2px;
+  color: var(--suave);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.soma-detalhe {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
+
+.soma-detalhe strong {
+  color: var(--texto, inherit);
+}
+
+.lista-detalhe {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 55vh;
+  overflow-y: auto;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+}
+
+.lista-detalhe li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+}
+
+.lista-detalhe li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.lista-detalhe .valor {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
