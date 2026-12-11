@@ -4,6 +4,30 @@ import { centavosTexto, hojeISO, lerDigitado, mesCurto, reais, somarMeses } from
 
 type Tipo = 'gasto' | 'renda' | 'guardar'
 
+// Data e conta do último lançamento novo, para o próximo começar com elas (quem lança
+// vários costuma lançar o mesmo dia e o mesmo cartão em sequência). Ficam só na
+// memória: fechar ou recarregar o app volta para hoje e a conta padrão. Depois de
+// MEMORIA_MS sem lançar, também (o app aberto em segundo plano não guarda a data de
+// dias atrás).
+const MEMORIA_MS = 2 * 60 * 60 * 1000
+const ultimo: { data: string | null; conta: Partial<Record<Tipo, number>>; em: number } = {
+  data: null,
+  conta: {},
+  em: 0,
+}
+function lembrado() {
+  if (Date.now() - ultimo.em > MEMORIA_MS) {
+    ultimo.data = null
+    ultimo.conta = {}
+  }
+  return ultimo
+}
+function lembrar(tipo: Tipo, data: string, contaId: number | null) {
+  ultimo.data = data
+  if (contaId !== null && tipo !== 'guardar') ultimo.conta[tipo] = contaId
+  ultimo.em = Date.now()
+}
+
 type Categoria = {
   id: number
   nome: string
@@ -102,7 +126,7 @@ export function NovoLancamento({
   // Quanto do valor vai para (ou sai de) cada bolso, em centavos.
   const [partes, setPartes] = useState<Record<number, number>>({})
   const [sentido, setSentido] = useState<'aporte' | 'resgate'>('aporte')
-  const [data, setData] = useState(editar?.data ?? hojeISO)
+  const [data, setData] = useState(() => editar?.data ?? lembrado().data ?? hojeISO())
   const [parcelas, setParcelas] = useState(1)
   // Competência: o banco sugere (regra do fechamento do cartão) e a pessoa pode trocar.
   const [sugerida, setSugerida] = useState<{ chave: string; competencia: string } | null>(null)
@@ -224,11 +248,14 @@ export function NovoLancamento({
     return [especiais, custo, fora].filter((l) => l.length > 0)
   }, [opcoesCategoria, natureza])
 
-  // Conta padrão: cartão para gasto, conta corrente para renda.
+  // Conta padrão: a do último lançamento desse tipo (gasto ou renda), se ainda na
+  // memória; senão, cartão para gasto e conta corrente para renda.
   const contaPadrao = useMemo(() => {
+    const anterior = editar ? undefined : lembrado().conta[tipo]
+    if (anterior !== undefined && contas.some((c) => c.id === anterior)) return anterior
     const querCartao = tipo === 'gasto'
     return (contas.find((c) => (c.tipo === 'cartao') === querCartao) ?? contas[0])?.id ?? null
-  }, [contas, tipo])
+  }, [contas, tipo, editar])
   const contaEscolhida = contaId ?? contaPadrao
 
   // A sugestão vale para um par conta + data; ao mudar um dos dois, pergunta de novo ao banco.
@@ -326,8 +353,9 @@ export function NovoLancamento({
     }
 
     setSalvando(false)
-    if (resposta.error) setErro('Não foi possível salvar. Nada foi gravado.')
-    else onSalvo(mensagem)
+    if (resposta.error) return setErro('Não foi possível salvar. Nada foi gravado.')
+    if (!editar) lembrar(tipo, data, contaEscolhida)
+    onSalvo(mensagem)
   }
 
   async function apagar(todasAsParcelas: boolean) {

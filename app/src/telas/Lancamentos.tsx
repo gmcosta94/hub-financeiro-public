@@ -34,7 +34,7 @@ const ROTULO_TRANSFERENCIA: Record<string, string> = {
 }
 
 type Resultado = {
-  chave: string
+  tela: string // o mês ("2026-11-01") ou "pendentes"
   linhas: Lancamento[] | null
   transferencias: Transferencia[]
   pendentes: number
@@ -74,9 +74,10 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   // Veio de Resultados com aportes ou resgates: rola até a lista deles quando carregar.
   const rolarGuardado = useRef(filtrosIniciais?.guardado ?? false)
 
-  // A chave identifica o que está na tela; enquanto o resultado guardado for
-  // de outra chave, a tela mostra "Carregando".
-  const chave = `${soPendentes ? 'pendentes' : competencia}|${versao}`
+  // A tela é o mês (ou "pendentes"). Ao trocar de tela, mostra "Carregando" até chegar
+  // a lista nova; ao recarregar a mesma tela (depois de salvar), mantém a lista antiga
+  // até a nova chegar, para a página não encolher e voltar para o topo.
+  const tela = soPendentes ? 'pendentes' : competencia
 
   useEffect(() => {
     let cancelado = false
@@ -101,7 +102,7 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
       if (cancelado) return
       const falhou = l.error || t.error
       setResultado({
-        chave: `${soPendentes ? 'pendentes' : competencia}|${versao}`,
+        tela: soPendentes ? 'pendentes' : competencia,
         linhas: falhou ? null : (l.data as unknown as Lancamento[]),
         transferencias: falhou ? [] : (t.data as Transferencia[]),
         pendentes: p.count ?? 0,
@@ -128,7 +129,7 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
     }
   }, [podeEditar])
 
-  const atual = resultado?.chave === chave ? resultado : null
+  const atual = resultado?.tela === tela ? resultado : null
   useEffect(() => {
     if (!rolarGuardado.current || !atual) return
     rolarGuardado.current = false
