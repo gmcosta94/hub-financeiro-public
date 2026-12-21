@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { competenciaAtual, nomeDoDia, nomeDoMes, reais, somarMeses } from '../lib/formato'
+import { buscarTudo } from '../lib/buscarTudo'
+import { competenciaAtual, mesCurto, nomeDoDia, nomeDoDiaComAno, reais } from '../lib/formato'
 import { NovoLancamento, type LancamentoEditavel } from './NovoLancamento'
 import { FiltroCategorias } from './FiltroCategorias'
+import { FiltroMeses, type MesComLancamento, type Meses } from './FiltroMeses'
 import { LinhaMovimento } from './HistoricoBolso'
 
 // Linha da view v_lancamento.
@@ -33,8 +35,11 @@ const ROTULO_TRANSFERENCIA: Record<string, string> = {
   entre_contas: 'Entre contas',
 }
 
+// Com muitos meses a lista passa de mil linhas: desenha aos poucos (os totais somam tudo).
+const LINHAS_POR_VEZ = 500
+
 type Resultado = {
-  tela: string // o mês ("2026-11-01") ou "pendentes"
+  tela: string // os meses ("2026-11-01,2026-12-01"), "todos" ou "pendentes"
   linhas: Lancamento[] | null
   transferencias: Transferencia[]
   pendentes: number
@@ -62,7 +67,9 @@ function filtrosDoEndereco() {
 
 export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   const [filtrosIniciais] = useState(filtrosDoEndereco)
-  const [competencia, setCompetencia] = useState(() => filtrosIniciais?.mes ?? competenciaAtual())
+  const [meses, setMeses] = useState<Meses>(() => new Set([filtrosIniciais?.mes ?? competenciaAtual()]))
+  const [mesesDisponiveis, setMesesDisponiveis] = useState<MesComLancamento[]>([])
+  const [mostrar, setMostrar] = useState(LINHAS_POR_VEZ)
   const [soPendentes, setSoPendentes] = useState(false)
   const [folha, setFolha] = useState<{ editar?: Lancamento } | null>(null)
   const [versao, setVersao] = useState(0) // muda a cada gravação, para recarregar
@@ -74,37 +81,43 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   // Veio de Resultados com aportes ou resgates: rola até a lista deles quando carregar.
   const rolarGuardado = useRef(filtrosIniciais?.guardado ?? false)
 
-  // A tela é o mês (ou "pendentes"). Ao trocar de tela, mostra "Carregando" até chegar
+  // A tela são os meses escolhidos (ou "pendentes"). Ao trocar de tela, mostra "Carregando" até chegar
   // a lista nova; ao recarregar a mesma tela (depois de salvar), mantém a lista antiga
   // até a nova chegar, para a página não encolher e voltar para o topo.
-  const tela = soPendentes ? 'pendentes' : competencia
+  const tela = soPendentes ? 'pendentes' : meses === null ? 'todos' : [...meses].sort().join(',')
 
   useEffect(() => {
     let cancelado = false
-    const consulta = supabase.from('v_lancamento').select(COLUNAS)
-    const lancamentos = (
-      soPendentes ? consulta.eq('status', 'pendente') : consulta.eq('competencia', competencia)
-    )
-      .order('data', { ascending: false })
-      .order('id', { ascending: false })
+    const nada = Promise.resolve({ data: [], error: null })
+    const escolhidos = tela === '' ? [] : tela.split(',')
+    const filtrarMes = tela !== 'pendentes' && tela !== 'todos'
 
     Promise.all([
-      lancamentos,
-      soPendentes
-        ? Promise.resolve({ data: [], error: null })
-        : supabase
-            .from('v_transferencia')
-            .select('id,data,valor,tipo,bolso,descricao')
-            .eq('competencia', competencia)
-            .order('data', { ascending: false }),
+      tela === ''
+        ? nada
+        : buscarTudo<Lancamento>((de, ate) => {
+            let q = supabase.from('v_lancamento').select(COLUNAS, { count: 'exact' })
+            if (tela === 'pendentes') q = q.eq('status', 'pendente')
+            else if (filtrarMes) q = q.in('competencia', escolhidos)
+            return q.order('data', { ascending: false }).order('id', { ascending: false }).range(de, ate)
+          }),
+      tela === '' || tela === 'pendentes'
+        ? nada
+        : buscarTudo<Transferencia>((de, ate) => {
+            let q = supabase
+              .from('v_transferencia')
+              .select('id,data,valor,tipo,bolso,descricao', { count: 'exact' })
+            if (filtrarMes) q = q.in('competencia', escolhidos)
+            return q.order('data', { ascending: false }).order('id', { ascending: false }).range(de, ate)
+          }),
       supabase.from('lancamento').select('id', { count: 'exact', head: true }).eq('status', 'pendente'),
     ]).then(([l, t, p]) => {
       if (cancelado) return
       const falhou = l.error || t.error
       setResultado({
-        tela: soPendentes ? 'pendentes' : competencia,
-        linhas: falhou ? null : (l.data as unknown as Lancamento[]),
-        transferencias: falhou ? [] : (t.data as Transferencia[]),
+        tela,
+        linhas: falhou ? null : l.data,
+        transferencias: falhou ? [] : (t.data ?? []),
         pendentes: p.count ?? 0,
         erro: falhou ? 'Não foi possível carregar os lançamentos.' : null,
       })
@@ -112,7 +125,22 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
     return () => {
       cancelado = true
     }
-  }, [competencia, soPendentes, versao])
+  }, [tela, versao])
+
+  // Meses com registro, para a lista do filtro; um lançamento novo pode criar um mês.
+  useEffect(() => {
+    let cancelado = false
+    supabase
+      .from('v_mes_lancamento')
+      .select('competencia,lancamentos,transferencias')
+      .order('competencia')
+      .then(({ data }) => {
+        if (!cancelado && data) setMesesDisponiveis(data as MesComLancamento[])
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [versao])
 
   // Recorrentes: ao abrir, cria os pendentes do mês que ainda não existem (só quem edita)
   // e recarrega a lista. Recarrega sempre, e não só quando a contagem vem > 0: uma
@@ -140,8 +168,17 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   const pendentes = resultado?.pendentes ?? 0 // mantém o último número enquanto recarrega
   const carregando = atual === null
 
-  const contas = useMemo(() => [...new Set((linhas ?? []).map((l) => l.conta))].sort(), [linhas])
-  // Quantos lançamentos do mês em cada categoria (o filtro mostra ao lado do nome).
+  const variosMeses = soPendentes || meses === null || meses.size > 1
+  // O ano só aparece nos dias quando a lista mistura anos.
+  const variosAnos = useMemo(() => new Set((linhas ?? []).map((l) => l.data.slice(0, 4))).size > 1, [linhas])
+  const nomeDia = variosAnos ? nomeDoDiaComAno : nomeDoDia
+
+  // A conta escolhida fica na lista mesmo sem lançamento nos meses da tela.
+  const contas = useMemo(
+    () => [...new Set([...(linhas ?? []).map((l) => l.conta), ...(conta ? [conta] : [])])].sort(),
+    [linhas, conta],
+  )
+  // Quantos lançamentos dos meses em cada categoria (o filtro mostra ao lado do nome).
   const contagem = useMemo(() => {
     const m = new Map<string, number>()
     for (const l of linhas ?? []) m.set(l.categoria ?? 'Sem categoria', (m.get(l.categoria ?? 'Sem categoria') ?? 0) + 1)
@@ -167,13 +204,13 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
   // Agrupa por dia, mantendo a ordem (mais recente primeiro).
   const porDia = useMemo(() => {
     const grupos: { data: string; itens: Lancamento[] }[] = []
-    for (const l of visiveis) {
+    for (const l of visiveis.slice(0, mostrar)) {
       const ultimo = grupos[grupos.length - 1]
       if (ultimo && ultimo.data === l.data) ultimo.itens.push(l)
       else grupos.push({ data: l.data, itens: [l] })
     }
     return grupos
-  }, [visiveis])
+  }, [visiveis, mostrar])
 
   function avisar(mensagem: string) {
     setAviso(mensagem)
@@ -211,15 +248,14 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
             <span className="espaco" />
           </header>
         ) : (
-          <header className="mes">
-            <button aria-label="Mês anterior" onClick={() => setCompetencia((c) => somarMeses(c, -1))}>
-              ‹
-            </button>
-            <h1>{nomeDoMes(competencia)}</h1>
-            <button aria-label="Mês seguinte" onClick={() => setCompetencia((c) => somarMeses(c, 1))}>
-              ›
-            </button>
-          </header>
+          <FiltroMeses
+            meses={meses}
+            disponiveis={mesesDisponiveis}
+            onMudar={(m) => {
+              setMeses(m)
+              setMostrar(LINHAS_POR_VEZ)
+            }}
+          />
         )}
 
         {!soPendentes && pendentes > 0 && (
@@ -253,8 +289,8 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
                 onClick={() => document.getElementById('guardado-no-mes')?.scrollIntoView({ behavior: 'smooth' })}
               >
                 {transferencias.length === 1
-                  ? '1 aporte ou resgate no mês'
-                  : `${transferencias.length} aportes e resgates no mês`}
+                  ? `1 aporte ou resgate ${variosMeses ? 'nos meses' : 'no mês'}`
+                  : `${transferencias.length} aportes e resgates ${variosMeses ? 'nos meses' : 'no mês'}`}
                 <span aria-hidden="true">↓</span>
               </button>
             )}
@@ -276,12 +312,20 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
         {atual?.erro && <p className="erro">{atual.erro}</p>}
         {carregando && <p className="vazio">Carregando…</p>}
         {linhas !== null && visiveis.length === 0 && (
-          <p className="vazio">{soPendentes ? 'Nada para revisar.' : 'Nenhum lançamento neste mês.'}</p>
+          <p className="vazio">
+            {soPendentes
+              ? 'Nada para revisar.'
+              : meses?.size === 0
+                ? 'Escolha ao menos um mês no topo.'
+                : variosMeses
+                  ? 'Nenhum lançamento nesses meses.'
+                  : 'Nenhum lançamento neste mês.'}
+          </p>
         )}
 
         {porDia.map((dia) => (
           <section key={dia.data} className="dia">
-            <h2>{nomeDoDia(dia.data)}</h2>
+            <h2>{nomeDia(dia.data)}</h2>
             <ul>
               {dia.itens.map((l) => (
                 <li key={l.id} className={l.status === 'pendente' ? 'pendente' : undefined}>
@@ -306,6 +350,8 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
                         </span>
                         <span className="detalhe">
                           {(l.observacao && l.item) || l.categoria || 'Sem categoria'} · {l.conta}
+                          {/* A competência pode não ser o mês do dia (cartão): com vários meses, diz qual é. */}
+                          {variosMeses && ` · ${mesCurto(l.competencia)}`}
                         </span>
                       </span>
                       <span
@@ -335,9 +381,15 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
           </section>
         ))}
 
+        {visiveis.length > mostrar && (
+          <button type="button" className="mostrar-mais" onClick={() => setMostrar((n) => n + LINHAS_POR_VEZ)}>
+            Mostrar mais ({visiveis.length - mostrar} {visiveis.length - mostrar === 1 ? 'restante' : 'restantes'})
+          </button>
+        )}
+
         {transferencias.length > 0 && (
           <section className="dia" id="guardado-no-mes">
-            <h2>Guardado e resgatado no mês</h2>
+            <h2>Guardado e resgatado {variosMeses ? 'nos meses' : 'no mês'}</h2>
             <ul>
               {transferencias.map((t) =>
                 t.tipo === 'aporte' || t.tipo === 'resgate' ? (
@@ -345,7 +397,7 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
                     key={t.id}
                     mov={t}
                     podeEditar={podeEditar}
-                    diaDoMes={nomeDoDia(t.data)}
+                    diaDoMes={nomeDia(t.data)}
                     onMudou={(m) => {
                       setVersao((v) => v + 1)
                       avisar(m)
@@ -357,7 +409,7 @@ export function Lancamentos({ podeEditar }: { podeEditar: boolean }) {
                       <span className="texto">
                         <span className="nome">{t.bolso ?? t.descricao ?? 'Sem destino'}</span>
                         <span className="detalhe">
-                          {ROTULO_TRANSFERENCIA[t.tipo] ?? t.tipo} · {nomeDoDia(t.data)}
+                          {ROTULO_TRANSFERENCIA[t.tipo] ?? t.tipo} · {nomeDia(t.data)}
                         </span>
                       </span>
                       <span className="valor">

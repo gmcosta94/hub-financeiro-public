@@ -15,6 +15,9 @@ export const nomeDoMes = (competencia: string) => mesAno.format(new Date(compete
 /** '2026-11-12' -> 'qui., 12 de nov.' */
 export const nomeDoDia = (data: string) => diaSemana.format(new Date(data + 'T00:00:00Z'))
 
+/** '2026-11-12' -> 'qui., 12 de nov. de 2026' */
+export const nomeDoDiaComAno = (data: string) => `${nomeDoDia(data)} de ${data.slice(0, 4)}`
+
 /** '2026-11-01' -> 'nov/26' */
 export function mesCurto(competencia: string): string {
   const meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
