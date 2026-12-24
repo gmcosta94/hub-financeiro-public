@@ -67,6 +67,9 @@ type Folhas =
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(1).replace('.', ',')}%`)
 const num = (v: number, casas = 4) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas })
 const pctTexto = (v: number) => String(Math.round(v * 1000) / 10).replace('.', ',')
+/** Fração em % curto: 1 casa de 10% para cima, até 2 abaixo disso (0,25%). */
+const pctCurto = (v: number) =>
+  `${(v * 100).toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v) >= 0.1 ? 1 : 2 })}%`
 /** O que aparece de uma carteira: o que tem posição e o que tem meta (ainda a comprar). */
 const visivel = (a: Alocacao) => a.quantidade !== 0 || a.peso_meta > 0
 
@@ -1024,6 +1027,22 @@ function FolhaMetas({
   const mudarAtivo = (id: number, m: Partial<AtivoEditado>) => setPorAtivo((p) => ({ ...p, [id]: { ...p[id], ...m } }))
   const ativosEm = (destino: string) => ativos.filter((a) => porAtivo[a.ativo_id]?.destino === destino)
   const saindo = ativos.filter((a) => porAtivo[a.ativo_id]?.destino.startsWith('c'))
+  const pesoDoBloco = (chave: string) => paraNumero(editados.find((b) => b.chave === chave)?.peso ?? '')
+  const somaAtivos = (chave: string) => ativosEm(chave).reduce((t, a) => t + (paraNumero(porAtivo[a.ativo_id].peso) ?? 0), 0)
+  /** Divide 100% igualmente entre os ativos do bloco; o último leva o arredondamento. */
+  function dividirIgual(chave: string) {
+    const lista = ativosEm(chave)
+    if (lista.length === 0) return
+    const parte = Math.floor(10000 / lista.length) / 100
+    setPorAtivo((p) => {
+      const n = { ...p }
+      lista.forEach((a, i) => {
+        const v = i === lista.length - 1 ? Math.round((100 - parte * (lista.length - 1)) * 100) / 100 : parte
+        n[a.ativo_id] = { ...n[a.ativo_id], peso: String(v).replace('.', ',') }
+      })
+      return n
+    })
+  }
 
   async function salvar() {
     setErro(null)
@@ -1032,6 +1051,13 @@ function FolhaMetas({
     if (new Set(nomes).size !== nomes.length) return setErro('Dois blocos com o mesmo nome.')
     if (totalBlocos > 0 && Math.abs(totalBlocos - 100) > 0.05)
       return setErro(`Os blocos somam ${totalBlocos.toFixed(1).replace('.', ',')}%: precisam somar 100% (ou ficar todos em zero).`)
+    for (const b of editados) {
+      const soma = somaAtivos(b.chave)
+      if (soma > 0 && Math.abs(soma - 100) > 0.05)
+        return setErro(
+          `Os ativos de ${b.nome.trim()} somam ${soma.toFixed(1).replace('.', ',')}%: precisam somar 100% do bloco (ou ficar todos em zero).`,
+        )
+    }
     const { error } = await supabase.rpc('salvar_metas_carteira', {
       p_bolso_id: carteira.bolso_id,
       p_blocos: editados.map((b) => ({ id: b.id, chave: b.chave, nome: b.nome.trim(), peso: (paraNumero(b.peso) ?? 0) / 100 })),
@@ -1097,6 +1123,16 @@ function FolhaMetas({
             %
           </label>
         )}
+        {!soMover && !fora && e.destino !== '' && (() => {
+          const naCarteira = ((pesoDoBloco(e.destino) ?? 0) / 100) * ((paraNumero(e.peso) ?? 0) / 100)
+          if (naCarteira <= 0) return null
+          return (
+            <small className="peso-efetivo">
+              {pctCurto(naCarteira)} da carteira
+              {carteira.peso_meta > 0 && ` · ${pctCurto(naCarteira * carteira.peso_meta)} do total`}
+            </small>
+          )
+        })()}
       </li>
     )
   }
@@ -1111,7 +1147,7 @@ function FolhaMetas({
       <p className="origem">
         {soMover
           ? 'Ativos de carteiras apagadas. Escolha para onde vai cada um; o histórico vai junto.'
-          : 'Peso de cada bloco na carteira (somam 100%) e de cada ativo dentro do bloco (o app normaliza no bloco). No campo do bloco, um ativo também pode ir para outra carteira.'}
+          : 'Peso de cada bloco na carteira e de cada ativo dentro do bloco: os dois somam 100%. Ao lado, quanto cada ativo fica na carteira e no total das carteiras. No campo do bloco, um ativo também pode ir para outra carteira.'}
       </p>
       {!soMover &&
         editados.map((b) => (
@@ -1156,6 +1192,23 @@ function FolhaMetas({
               {ativosEm(b.chave).map(linhaAtivo)}
               {ativosEm(b.chave).length === 0 && <li className="origem">Nenhum ativo: escolha o bloco no campo de um ativo.</li>}
             </ul>
+            {ativosEm(b.chave).length > 0 && (() => {
+              const soma = somaAtivos(b.chave)
+              const certo = Math.abs(soma - 100) <= 0.05
+              const doTotal = ((pesoDoBloco(b.chave) ?? 0) / 100) * carteira.peso_meta
+              return (
+                <div className="pe-bloco">
+                  <span className={soma > 0 && !certo ? 'negativo' : undefined}>
+                    Ativos <strong>{soma.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%</strong>
+                    {soma > 0 && !certo && ` · ${soma < 100 ? 'faltam' : 'sobram'} ${Math.abs(100 - soma).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`}
+                    {doTotal > 0 && <small> · bloco = {pctCurto(doTotal)} do total</small>}
+                  </span>
+                  <button type="button" className="link" onClick={() => dividirIgual(b.chave)}>
+                    Dividir igual
+                  </button>
+                </div>
+              )
+            })()}
           </div>
         ))}
       {!soMover && (
