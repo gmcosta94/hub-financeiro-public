@@ -23,6 +23,8 @@ function sinalDeVida(): Plugin {
 }
 
 export default defineConfig({
+  // Em desenvolvimento, /api/* vai para o Worker local (npx wrangler dev, porta 8787).
+  server: { proxy: { '/api': 'http://localhost:8787' } },
   plugins: [
     react(),
     sinalDeVida(),

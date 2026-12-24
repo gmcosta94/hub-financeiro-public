@@ -1,8 +1,10 @@
+import { supabase } from './supabase'
+
 /**
  * Ativos da B3 pela lista pública da brapi (sem chave, com CORS liberado): busca por
  * ticker ou nome e o último preço. Só vai para fora o que se digita na busca; os
- * preços vêm da lista inteira, sem dizer quais ativos a carteira tem. Ativos em dólar
- * não estão aqui.
+ * preços vêm da lista inteira, sem dizer quais ativos a carteira tem. Os dos EUA
+ * ficam no fim do arquivo.
  */
 export type AtivoBolsa = { ticker: string; nome: string; preco: number | null; tipo: string }
 
@@ -66,4 +68,36 @@ export async function precosDaBolsa(): Promise<Map<string, number>> {
     if (!d.hasNextPage) break
   }
   return precos
+}
+
+/**
+ * Ativos dos EUA (ações e ETFs) pelo Yahoo Finance, via o Worker do site (/api/eua,
+ * worker/bolsa-eua.js), que só atende quem está logado. Vai para fora o texto da
+ * busca ou os tickers em dólar, sem quantidades nem valores.
+ */
+async function chamarEua(caminho: string, sinal?: AbortSignal): Promise<unknown> {
+  const { data } = await supabase.auth.getSession()
+  const token = data.session?.access_token
+  if (!token) throw new Error('sem sessão')
+  const r = await fetch(caminho, { headers: { Authorization: `Bearer ${token}` }, signal: sinal })
+  if (!r.ok) throw new Error(`eua ${r.status}`)
+  return r.json()
+}
+
+/** Grupo do ativo dos EUA, como no MyProfit. */
+export const GRUPO_EUA: Record<string, string> = { ETF: 'ETF USA', Ação: 'Ações EUA' }
+
+export async function buscarNosEua(texto: string, sinal?: AbortSignal): Promise<AtivoBolsa[]> {
+  const q = texto.trim()
+  if (q.length < 1) return []
+  const lista = (await chamarEua(`/api/eua/busca?q=${encodeURIComponent(q)}`, sinal)) as AtivoBolsa[]
+  const alvo = q.toUpperCase()
+  return lista.sort((a, b) => Number(b.ticker === alvo) - Number(a.ticker === alvo))
+}
+
+/** Último preço em US$ de cada ticker. */
+export async function precosDosEua(tickers: string[]): Promise<Map<string, number>> {
+  if (tickers.length === 0) return new Map()
+  const d = (await chamarEua(`/api/eua/precos?t=${encodeURIComponent(tickers.join(','))}`)) as Record<string, number>
+  return new Map(Object.entries(d))
 }

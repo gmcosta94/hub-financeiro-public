@@ -29,6 +29,7 @@ App (React + Vite, em `app/`):
 ```bash
 scripts/preparar_app_local.sh   # grava app/.env.local e cria o usuário de teste local (refazer após db reset)
 npm --prefix app run dev        # http://localhost:5173, apontando para o banco local
+(cd app && npm run build && npx wrangler dev --local)   # opcional: Worker em :8787 para /api (preços dos EUA)
 npm --prefix app run build && npm --prefix app run lint
 ```
 
