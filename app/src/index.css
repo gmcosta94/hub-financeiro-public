@@ -4022,3 +4022,109 @@ button.link.adicionar-carteira,
     gap: 8px;
   }
 }
+
+/* Ficha do ativo: abre ao tocar num ativo dos cartões. */
+.abre-ficha {
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+button.linha-previdencia {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+@media (hover: hover) {
+  .abre-ficha:hover {
+    background: var(--cartao);
+    box-shadow: -6px 0 0 var(--cartao), 6px 0 0 var(--cartao);
+  }
+}
+
+.ficha-carteira {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ficha-onde {
+  margin: 0;
+}
+
+.ficha-onde span {
+  color: var(--suave);
+}
+
+.titulo-ficha {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+}
+
+.ficha-numeros {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 10px 16px;
+  margin: 0;
+}
+
+.ficha-numeros dt {
+  color: var(--suave);
+  font-size: 0.8rem;
+}
+
+.ficha-numeros dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-numeros dd small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--suave);
+}
+
+.lancamentos-ativo {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lancamentos-ativo li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lancamentos-ativo li + li {
+  border-top: 1px solid var(--linha);
+}
+
+.lancamentos-ativo .data {
+  color: var(--suave);
+}
+
+.lancamentos-ativo .o-que small {
+  margin-left: 6px;
+  color: var(--suave);
+  font-size: 0.8rem;
+}
+
+.lancamentos-ativo .valor {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.segmentos button small {
+  opacity: 0.7;
+}

@@ -125,6 +125,10 @@ Funções: `posicao_carteira` (quantidade, custo, proventos, preço, valor), `al
 - `salvar_metas_carteira(bolso, blocos, ativos)`: grava de uma vez os blocos de uma carteira (novos, renomeados, apagados — os ativos deles ficam sem bloco), os pesos, o bloco de cada ativo e, se for o caso, a mudança de carteira (`mover_ativo`, que leva junto o histórico do ticker).
 - `apagar_carteira(bolso)`: só satélite. Ativos, histórico, aportes, orçamento, fotos do patrimônio e objetivos passam para **Não alocados** (`tipo = nao_alocados`, oculto, sem meta); os blocos dela somem; o peso-alvo dela vai para a principal. Em "Gerir carteiras", "Não alocados" aparece só com ativos dentro, para movê-los. O novo lançamento não oferece esse bolso; Resultados e rentabilidade só o mostram com movimento.
 
+**Ficha do ativo (migration `20261223000002`):** tocar num ativo (cartões das carteiras e da previdência) abre a ficha dele.
+- `ativo_detalhe(ativo)`: dados, posição de hoje (de `posicao_carteira`), totais (comprado, vendido, proventos, proventos em 12 meses, primeira compra), lançamentos (o `historico_investimento` do ticker mais as `movimentacao` do app; os totais não contam a posição de partida, que já soma o histórico) e as cotações gravadas.
+- `alocar_ativo(ativo, carteira, bloco)`: põe o ativo na principal ou numa satélite (por `mover_ativo`, levando o histórico) e num bloco dela; entrando num bloco diferente, o peso no bloco começa em zero. Um ativo está sempre numa carteira só.
+
 Segunda entrega (migration `20261114000001`): **`historico_investimento`** (negociações e proventos do MyProfit antes da posição de partida, em reais; dólar do Banco Central de cada data) e rentabilidade pela taxa interna de retorno: `fluxos_investimento` (compra = dinheiro posto; venda e provento = dinheiro tirado; o valor de hoje fecha), `taxa_interna`, `rentabilidade_investimentos` (nominal e real, pelo IPCA de `indice`). Janelas de 12, 24 e 36 meses ficam para quando houver preços históricos. Metas sem histórico por enquanto (sem `vigente_desde`).
 
 **`saldo_mensal`** — `conta_id`, `competencia`, `saldo`. Base do patrimônio líquido.
