@@ -1,0 +1,69 @@
+/**
+ * Ativos da B3 pela lista pública da brapi (sem chave, com CORS liberado): busca por
+ * ticker ou nome e o último preço. Só vai para fora o que se digita na busca; os
+ * preços vêm da lista inteira, sem dizer quais ativos a carteira tem. Ativos em dólar
+ * não estão aqui.
+ */
+export type AtivoBolsa = { ticker: string; nome: string; preco: number | null; tipo: string }
+
+const LISTA = 'https://brapi.dev/api/quote/list'
+
+type Linha = { stock: string; name?: string | null; close?: number | null; type?: string; subType?: string | null }
+
+const TIPOS: Record<string, string> = {
+  fii: 'FII',
+  stock: 'Ação',
+  unit: 'Unit',
+  etf: 'ETF',
+  bdr: 'BDR',
+  'fi-infra': 'FI-Infra',
+  'fi-agro': 'Fiagro',
+  fidc: 'FIDC',
+  fip: 'FIP',
+}
+
+/** Grupo do ativo como no MyProfit, a partir do tipo da B3. */
+export const GRUPO_DO_TIPO: Record<string, string> = {
+  FII: 'Fundos Imobiliários',
+  Ação: 'Ações',
+  Unit: 'Ações',
+  ETF: 'ETF',
+  BDR: 'BDR',
+  'FI-Infra': 'FI-Infra',
+  Fiagro: 'Fiagro',
+}
+
+const paraAtivo = (l: Linha): AtivoBolsa => ({
+  ticker: l.stock,
+  nome: l.name?.trim() || l.stock,
+  preco: typeof l.close === 'number' && l.close > 0 ? l.close : null,
+  tipo: TIPOS[l.subType ?? ''] ?? TIPOS[l.type ?? ''] ?? '',
+})
+
+/** Até 8 ativos da B3 que batem com o texto, com o ticker exato primeiro. */
+export async function buscarNaBolsa(texto: string, sinal?: AbortSignal): Promise<AtivoBolsa[]> {
+  const q = texto.trim().toUpperCase()
+  if (q.length < 2) return []
+  const r = await fetch(`${LISTA}?search=${encodeURIComponent(q)}&limit=8`, { signal: sinal })
+  if (!r.ok) throw new Error(`brapi ${r.status}`)
+  const { stocks } = (await r.json()) as { stocks?: Linha[] }
+  // Tickers fracionários (final F) só repetem o lote padrão.
+  const lista = (stocks ?? []).filter((l) => !/\dF$/.test(l.stock)).map(paraAtivo)
+  return lista.sort((a, b) => Number(b.ticker === q) - Number(a.ticker === q))
+}
+
+/** Último preço de todos os ativos da B3, por ticker (a lista vem em páginas de 2.000). */
+export async function precosDaBolsa(): Promise<Map<string, number>> {
+  const precos = new Map<string, number>()
+  for (let pagina = 1; pagina <= 3; pagina++) {
+    const r = await fetch(`${LISTA}?limit=2000&page=${pagina}`)
+    if (!r.ok) throw new Error(`brapi ${r.status}`)
+    const d = (await r.json()) as { stocks?: Linha[]; hasNextPage?: boolean }
+    for (const l of d.stocks ?? []) {
+      const a = paraAtivo(l)
+      if (a.preco !== null) precos.set(a.ticker, a.preco)
+    }
+    if (!d.hasNextPage) break
+  }
+  return precos
+}

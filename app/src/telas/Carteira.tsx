@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase'
 import { centavosTexto, hojeISO, lerDigitado, mesCurto, nomeDoDia, paraNumero, reais } from '../lib/formato'
 import { Cartao, Segmentos } from '../lib/graficos'
 import { atualizarCambio } from '../lib/indices'
+import { buscarNaBolsa, GRUPO_DO_TIPO, precosDaBolsa, type AtivoBolsa } from '../lib/bolsa'
 import { useRentabilidade, useReserva } from '../lib/investimentos'
 import { Aposentadoria, TabelaRentabilidade } from './Rentabilidade'
 import { Reserva } from './Reserva'
@@ -824,10 +825,42 @@ function FolhaPrecos({
   )
   const [usd, setUsd] = useState(texto(cambio, 4))
   const [erro, setErro] = useState<string | null>(null)
+  // Preços trazidos da B3 (brapi); digitar por cima volta a ser manual.
+  const [daBolsa, setDaBolsa] = useState<Set<number>>(() => new Set())
+  const [buscando, setBuscando] = useState(false)
+  const [nota, setNota] = useState<string | null>(null)
+  const naBolsa = ativos.filter((a) => !a.saldo && a.moeda === 'BRL')
+
+  async function buscarPrecos() {
+    setBuscando(true)
+    setNota(null)
+    try {
+      const mapa = await precosDaBolsa()
+      const achados = naBolsa.filter((a) => mapa.has(a.ticker.toUpperCase()))
+      setPrecos((p) => {
+        const n = { ...p }
+        for (const a of achados) {
+          const v = mapa.get(a.ticker.toUpperCase()) as number
+          n[a.id] = texto(v, v < 10 ? 4 : 2)
+        }
+        return n
+      })
+      setDaBolsa(new Set(achados.map((a) => a.id)))
+      const fora = naBolsa.length - achados.length
+      setNota(
+        `${achados.length} ${achados.length === 1 ? 'preço veio' : 'preços vieram'} da B3 (último negócio, com atraso). ` +
+          (fora > 0 ? `${fora} em reais não ${fora === 1 ? 'está' : 'estão'} na bolsa e ficam à mão. ` : '') +
+          'Confira e salve.',
+      )
+    } catch {
+      setNota('Não foi possível buscar na B3 agora.')
+    }
+    setBuscando(false)
+  }
 
   async function salvar() {
     const valores = ativos
-      .map((a) => ({ ativo_id: a.id, preco: paraNumero(precos[a.id] ?? '') }))
+      .map((a) => ({ ativo_id: a.id, preco: paraNumero(precos[a.id] ?? ''), fonte: daBolsa.has(a.id) ? 'brapi' : 'manual' }))
       .filter((v) => v.preco !== null && v.preco > 0 && v.preco !== ativos.find((a) => a.id === v.ativo_id)?.preco)
     const c = paraNumero(usd)
     const { error } = await supabase.rpc('gravar_cotacoes', {
@@ -842,6 +875,12 @@ function FolhaPrecos({
   return (
     <Folha titulo="Atualizar preços" onFechar={onFechar}>
       <p className="origem">Preço de hoje na moeda de cada ativo. O dólar vem do Banco Central; mude só se quiser outro.</p>
+      {naBolsa.length > 0 && (
+        <button type="button" className="secundario" onClick={buscarPrecos} disabled={buscando}>
+          {buscando ? 'Buscando…' : 'Buscar preços da B3'}
+        </button>
+      )}
+      {nota && <p className="origem">{nota}</p>}
       <label className="campo-rotulado">
         Dólar (R$)
         <input className="campo" inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} />
@@ -851,13 +890,24 @@ function FolhaPrecos({
           <li key={a.id}>
             <span className="texto">
               <span className="nome">{a.ticker}</span>
-              <span className="detalhe">{a.saldo ? 'saldo em R$' : a.moeda === 'USD' ? 'em US$' : 'em R$'}</span>
+              <span className="detalhe">
+                {a.saldo ? 'saldo em R$' : a.moeda === 'USD' ? 'em US$' : 'em R$'}
+                {daBolsa.has(a.id) && ' · da B3'}
+              </span>
             </span>
             <input
               className="campo"
               inputMode="decimal"
               value={precos[a.id] ?? ''}
-              onChange={(e) => setPrecos((p) => ({ ...p, [a.id]: e.target.value }))}
+              onChange={(e) => {
+                setPrecos((p) => ({ ...p, [a.id]: e.target.value }))
+                setDaBolsa((d) => {
+                  if (!d.has(a.id)) return d
+                  const n = new Set(d)
+                  n.delete(a.id)
+                  return n
+                })
+              }}
               aria-label={`Preço de ${a.ticker}`}
             />
           </li>
@@ -1008,6 +1058,10 @@ function FolhaMetas({
   const [tickerNovo, setTickerNovo] = useState('')
   const [moedaNovo, setMoedaNovo] = useState<'BRL' | 'USD'>('BRL')
   const [erroNovo, setErroNovo] = useState<string | null>(null)
+  // Busca na B3 enquanto se digita o ticker (só em reais); o escolhido traz nome e preço.
+  const [sugestoes, setSugestoes] = useState<AtivoBolsa[]>([])
+  const [escolhido, setEscolhido] = useState<AtivoBolsa | null>(null)
+  const [extrasNovos, setExtrasNovos] = useState<Record<number, { nome: string; grupo: string; preco: number | null }>>({})
   const [aberto, setAberto] = useState<number | null>(null)
   const [arrasto, setArrasto] = useState<Arrasto | null>(null)
   const ponteiro = useRef<{ y: number; folha: Element | null }>({ y: 0, folha: null })
@@ -1015,6 +1069,24 @@ function FolhaMetas({
   const [ordem, setOrdem] = useState<Ordem | null>(null)
   const [ranking, setRanking] = useState<number[] | null>(null)
   const todos = useMemo(() => [...ativos, ...novos], [ativos, novos])
+
+  const buscaNovo = tickerNovo.trim().toUpperCase()
+  const buscarSugestoes = novoEm !== null && moedaNovo === 'BRL' && buscaNovo.length >= 2 && escolhido?.ticker !== buscaNovo
+  const sugestoesVisiveis = buscarSugestoes ? sugestoes : []
+  useEffect(() => {
+    const q = tickerNovo.trim().toUpperCase()
+    if (novoEm === null || moedaNovo !== 'BRL' || q.length < 2 || escolhido?.ticker === q) return
+    const ctrl = new AbortController()
+    const t = setTimeout(() => {
+      buscarNaBolsa(q, ctrl.signal)
+        .then(setSugestoes)
+        .catch(() => setSugestoes([]))
+    }, 300)
+    return () => {
+      clearTimeout(t)
+      ctrl.abort()
+    }
+  }, [tickerNovo, novoEm, moedaNovo, escolhido])
 
   // Arrastando perto da borda da folha, ela rola sozinha.
   useEffect(() => {
@@ -1087,6 +1159,14 @@ function FolhaMetas({
     if (!ticker) return setErroNovo('Digite o ticker.')
     if (todos.some((a) => a.ticker.toUpperCase() === ticker)) return setErroNovo(`${ticker} já está nesta carteira.`)
     const id = -(novos.length + 1)
+    const daBolsa =
+      moedaNovo === 'BRL' ? ([escolhido, ...sugestoesVisiveis].find((x) => x?.ticker === ticker) ?? null) : null
+    if (daBolsa) {
+      setExtrasNovos((x) => ({
+        ...x,
+        [id]: { nome: daBolsa.nome, grupo: GRUPO_DO_TIPO[daBolsa.tipo] ?? daBolsa.tipo, preco: daBolsa.preco },
+      }))
+    }
     setNovos((n) => [
       ...n,
       {
@@ -1097,7 +1177,7 @@ function FolhaMetas({
         bloco: null,
         bloco_ordem: null,
         quantidade: 0,
-        preco: null,
+        preco: daBolsa?.preco ?? null,
         preco_em: null,
         valor_brl: null,
         custo_brl: 0,
@@ -1107,6 +1187,8 @@ function FolhaMetas({
     ])
     setPorAtivo((p) => ({ ...p, [id]: { destino: bloco, peso: '0' } }))
     setTickerNovo('')
+    setEscolhido(null)
+    setSugestoes([])
     setNovoEm(null)
   }
 
@@ -1164,6 +1246,9 @@ function FolhaMetas({
           ativo_id: a.ativo_id > 0 ? a.ativo_id : null,
           ticker: a.ticker,
           moeda: a.moeda,
+          nome: extrasNovos[a.ativo_id]?.nome ?? null,
+          grupo: extrasNovos[a.ativo_id]?.grupo ?? null,
+          preco_bolsa: extrasNovos[a.ativo_id]?.preco ?? null,
           bloco: fora || e.destino === '' ? null : e.destino,
           peso: (paraNumero(e.peso) ?? 0) / 100,
           bolso_id: fora ? Number(e.destino.slice(1)) : carteira.bolso_id,
@@ -1217,7 +1302,7 @@ function FolhaMetas({
     const novo = a.ativo_id < 0
     const comPeso = !soMover && !fora && e.destino !== ''
     const legenda = novo
-      ? `novo · ${a.moeda === 'USD' ? 'em dólar' : 'em reais'}`
+      ? `novo · ${a.preco !== null ? `${reais(a.preco)} na B3` : a.moeda === 'USD' ? 'em dólar' : 'em reais'}`
       : a.quantidade === 0
         ? 'sem posição'
         : a.valor_brl === null
@@ -1337,6 +1422,7 @@ function FolhaMetas({
           onClick={() => {
             setNovoEm(bloco)
             setTickerNovo('')
+            setEscolhido(null)
             setErroNovo(null)
           }}
         >
@@ -1349,10 +1435,14 @@ function FolhaMetas({
         <input
           className="campo"
           value={tickerNovo}
-          placeholder="Ticker (ex.: BTLG11)"
+          placeholder={moedaNovo === 'BRL' ? 'Ticker ou nome (busca na B3)' : 'Ticker (ex.: VT)'}
           autoFocus
           autoCapitalize="characters"
-          onChange={(ev) => setTickerNovo(ev.target.value)}
+          autoComplete="off"
+          onChange={(ev) => {
+            setTickerNovo(ev.target.value)
+            setEscolhido(null)
+          }}
           onKeyDown={(ev) => {
             if (ev.key === 'Enter') adicionarAtivo(bloco)
             if (ev.key === 'Escape') setNovoEm(null)
@@ -1369,6 +1459,33 @@ function FolhaMetas({
         <button type="button" className="link" onClick={() => setNovoEm(null)}>
           Cancelar
         </button>
+        {sugestoesVisiveis.length > 0 && (
+          <ul className="sugestoes-bolsa" aria-label="Ativos da B3">
+            {sugestoesVisiveis.map((x) => (
+              <li key={x.ticker}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTickerNovo(x.ticker)
+                    setEscolhido(x)
+                    setSugestoes([])
+                  }}
+                >
+                  <strong>{x.ticker}</strong>
+                  {x.tipo && <small className="tipo">{x.tipo}</small>}
+                  <span className="nome-bolsa">{x.nome}</span>
+                  <span className="preco-bolsa">{x.preco === null ? '' : reais(x.preco)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {escolhido && escolhido.ticker === tickerNovo.trim().toUpperCase() && (
+          <p className="origem escolhido-bolsa">
+            {escolhido.nome}
+            {escolhido.preco !== null && ` · ${reais(escolhido.preco)} na B3 (vira a cotação de hoje)`}
+          </p>
+        )}
         {erroNovo && <p className="erro">{erroNovo}</p>}
       </div>
     )

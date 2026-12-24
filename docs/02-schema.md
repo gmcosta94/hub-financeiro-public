@@ -112,7 +112,7 @@ Primeira entrega da fase 4 (migration `20261113000007`, 13/11/2026):
 
 **`movimentacao`** — `data`, `ativo_id`, `tipo` (posicao_inicial | compra | venda | provento | ajuste), `quantidade` (positiva; em ajuste, com sinal), `valor_brl`, `origem` (manual | myprofit). A carteira parte da posição de 13/11/2026 do MyProfit (`posicao_inicial`, com o custo total). Preço médio: compra soma ao custo; venda tira a parte proporcional; ajuste (desdobramento, bonificação) muda só a quantidade.
 
-**`cotacao`** — `ativo_id`, `data`, `preco` (na moeda do ativo), `fonte`. Atualizado à mão na tela (`gravar_cotacoes`); a carga usa o preço implícito do MyProfit (total atual ÷ quantidade).
+**`cotacao`** — `ativo_id`, `data`, `preco` (na moeda do ativo), `fonte`. Atualizado à mão na tela (`gravar_cotacoes`); a carga usa o preço implícito do MyProfit (total atual ÷ quantidade). Desde a migration `20261223000004`, "Atualizar preços" busca os preços da B3 na lista pública da brapi (sem chave; o app baixa a lista inteira, sem dizer quais ativos tem) e grava com `fonte = 'brapi'`; o "+ ativo" das metas busca o ticker ou o nome na mesma lista e o ativo novo chega com nome, grupo e o preço de hoje. Ativos em dólar seguem à mão.
 
 **`cambio`** — `data`, `usd_brl`, `fonte`. O app busca o dólar do Banco Central (SGS 1, `gravar_cambio`); câmbio digitado não é sobrescrito.
 
