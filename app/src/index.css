@@ -3980,18 +3980,56 @@ button.link.adicionar-carteira,
   gap: 6px;
 }
 
+/* Linha de ativo nas metas: alça para arrastar, nome (toca para mudar de bloco ou de
+   carteira) e peso no bloco; embaixo, quanto fica na carteira e o campo de destino. */
 .linha-ativo-meta {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) 5.5rem;
+  grid-template-columns: 1.75rem minmax(0, 1fr) 5.5rem;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
+  border-radius: 8px;
+}
+
+.linha-ativo-meta.so-mover {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+}
+
+.linha-ativo-meta.arrastando {
+  opacity: 0.4;
+}
+
+.linha-ativo-meta .alca {
+  align-self: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--suave);
+  font-size: 1.1rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.linha-ativo-meta .alca:active {
+  cursor: grabbing;
 }
 
 .linha-ativo-meta .nome {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+
+button.nome {
+  cursor: pointer;
 }
 
 .linha-ativo-meta .nome small {
@@ -4008,19 +4046,88 @@ button.link.adicionar-carteira,
   font-size: 0.9rem;
 }
 
-/* No celular, o nome do ativo numa linha e bloco e peso embaixo. */
-@media (max-width: 480px) {
-  .linha-ativo-meta {
-    grid-template-columns: minmax(0, 1fr) 5.5rem;
-    gap: 4px 8px;
-  }
+.destino-ativo {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
 
-  .linha-ativo-meta .nome {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-  }
+.destino-ativo select {
+  flex: 1;
+  max-width: 16rem;
+}
+
+.cabecalho-ativos {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) 5.5rem;
+  gap: 8px;
+  font-size: 0.78rem;
+}
+
+.cabecalho-ativos .link {
+  justify-self: start;
+  color: var(--suave);
+}
+
+.cabecalho-ativos .link:last-child {
+  justify-self: end;
+}
+
+.bloco-meta.alvo-arrasto {
+  outline: 2px dashed var(--destaque);
+  outline-offset: 2px;
+}
+
+.fantasma-arrasto {
+  position: fixed;
+  z-index: 40;
+  transform: translate(12px, -50%);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--destaque);
+  color: var(--sobre-destaque);
+  font-weight: 600;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.2);
+}
+
+.novo-ativo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.novo-ativo .campo {
+  flex: 1;
+  min-width: 9rem;
+  text-transform: uppercase;
+}
+
+.novo-ativo select {
+  padding: 8px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background-color: var(--cartao);
+}
+
+.novo-ativo .link {
+  margin: 0;
+}
+
+.novo-ativo .erro {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.bloco-meta > .link {
+  display: block;
+  margin-top: 8px;
 }
 
 /* Ficha do ativo: abre ao tocar num ativo dos cartões. */

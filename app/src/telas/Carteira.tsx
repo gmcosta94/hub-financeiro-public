@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
 import { centavosTexto, hojeISO, lerDigitado, mesCurto, nomeDoDia, paraNumero, reais } from '../lib/formato'
 import { Cartao, Segmentos } from '../lib/graficos'
@@ -389,7 +389,8 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
           carteira={carteiraDaFolha}
           blocos={dados.blocos.filter((b) => b.bolso_id === carteiraDaFolha.bolso_id)}
           ativos={alocacaoDe(carteiraDaFolha.bolso_id).filter(
-            (a) => visivel(a) || carteiraDaFolha.tipo === 'nao_alocados',
+            // Ativo sem posição e sem meta continua na lista enquanto estiver num bloco.
+            (a) => visivel(a) || a.bloco_id !== null || carteiraDaFolha.tipo === 'nao_alocados',
           )}
           destinos={carteiras.filter((c) => c.bolso_id !== carteiraDaFolha.bolso_id)}
           onVoltar={folha.voltar ? () => setFolha({ tipo: 'carteiras' }) : undefined}
@@ -959,14 +960,17 @@ function FolhaOperacao({
 }
 
 /**
- * Blocos e metas de uma carteira: cada bloco com nome e peso na carteira (somam 100%,
- * ou ficam todos zerados para a carteira não ter meta), cada ativo com o bloco e o
- * peso dentro dele (o app normaliza no bloco). O mesmo campo do bloco move o ativo
- * para outra carteira. Em "Não alocados" só se move. Grava tudo de uma vez
+ * Blocos e metas de uma carteira: cada bloco com nome e peso na carteira e cada ativo
+ * com o peso dentro do bloco (os dois somam 100%, ou ficam zerados). Ativos mudam de
+ * bloco arrastando pela alça ou tocando no nome (que também manda para outra
+ * carteira); "+ ativo" põe na meta um ativo que ainda não se tem. O cabeçalho de cada
+ * bloco ordena por nome ou peso. Em "Não alocados" só se move. Grava tudo de uma vez
  * (salvar_metas_carteira).
  */
 type BlocoEditado = { chave: string; id: number | null; nome: string; peso: string }
 type AtivoEditado = { destino: string; peso: string } // destino: chave do bloco, '' (sem bloco) ou 'c<bolso_id>'
+type Arrasto = { id: number; ticker: string; x: number; y: number; alvo: string | null }
+type Ordem = { campo: 'ticker' | 'peso'; desc: boolean }
 
 function FolhaMetas({
   carteira,
@@ -998,13 +1002,41 @@ function FolhaMetas({
   const [proxima, setProxima] = useState(0)
   const [focar, setFocar] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  // Ativos novos (ainda sem posição), com id negativo até salvar.
+  const [novos, setNovos] = useState<Alocacao[]>([])
+  const [novoEm, setNovoEm] = useState<string | null>(null)
+  const [tickerNovo, setTickerNovo] = useState('')
+  const [moedaNovo, setMoedaNovo] = useState<'BRL' | 'USD'>('BRL')
+  const [erroNovo, setErroNovo] = useState<string | null>(null)
+  const [aberto, setAberto] = useState<number | null>(null)
+  const [arrasto, setArrasto] = useState<Arrasto | null>(null)
+  const ponteiro = useRef<{ y: number; folha: Element | null }>({ y: 0, folha: null })
+  // Ordem pedida no cabeçalho: fixada no clique, para a lista não pular enquanto se digita.
+  const [ordem, setOrdem] = useState<Ordem | null>(null)
+  const [ranking, setRanking] = useState<number[] | null>(null)
+  const todos = useMemo(() => [...ativos, ...novos], [ativos, novos])
 
+  // Arrastando perto da borda da folha, ela rola sozinha.
+  useEffect(() => {
+    if (!arrasto) return
+    const t = setInterval(() => {
+      const { y, folha } = ponteiro.current
+      if (!folha) return
+      const r = folha.getBoundingClientRect()
+      if (y < r.top + 70) folha.scrollTop -= 14
+      else if (y > r.bottom - 70) folha.scrollTop += 14
+    }, 30)
+    return () => clearInterval(t)
+  }, [arrasto])
+
+  // Os pesos vêm uma vez ao abrir (a lista de ativos é a mesma enquanto a folha está aberta).
+  const idsAtivos = ativos.map((a) => a.ativo_id).join(',')
   useEffect(() => {
     let cancelado = false
     supabase
       .from('ativo')
       .select('id,peso_no_bloco')
-      .in('id', ativos.map((a) => a.ativo_id))
+      .in('id', idsAtivos.split(',').filter(Boolean).map(Number))
       .then(({ data }) => {
         if (cancelado) return
         setPorAtivo((p) => {
@@ -1019,14 +1051,78 @@ function FolhaMetas({
     return () => {
       cancelado = true
     }
-  }, [ativos])
+  }, [idsAtivos])
 
   const totalBlocos = editados.reduce((s, b) => s + (paraNumero(b.peso) ?? 0), 0)
   const mudarBloco = (chave: string, m: Partial<BlocoEditado>) =>
     setEditados((bs) => bs.map((b) => (b.chave === chave ? { ...b, ...m } : b)))
   const mudarAtivo = (id: number, m: Partial<AtivoEditado>) => setPorAtivo((p) => ({ ...p, [id]: { ...p[id], ...m } }))
-  const ativosEm = (destino: string) => ativos.filter((a) => porAtivo[a.ativo_id]?.destino === destino)
-  const saindo = ativos.filter((a) => porAtivo[a.ativo_id]?.destino.startsWith('c'))
+  const posicaoNoRanking = (id: number) => {
+    const i = ranking?.indexOf(id) ?? -1
+    return i < 0 ? Infinity : i
+  }
+  const ativosEm = (destino: string) => {
+    const lista = todos.filter((a) => porAtivo[a.ativo_id]?.destino === destino)
+    return ranking ? lista.sort((x, y) => posicaoNoRanking(x.ativo_id) - posicaoNoRanking(y.ativo_id)) : lista
+  }
+  const saindo = todos.filter((a) => porAtivo[a.ativo_id]?.destino.startsWith('c'))
+
+  function ordenar(campo: Ordem['campo']) {
+    const nova: Ordem = { campo, desc: ordem?.campo === campo ? !ordem.desc : campo === 'peso' }
+    const chave = (a: Alocacao) => (campo === 'peso' ? (paraNumero(porAtivo[a.ativo_id]?.peso ?? '') ?? 0) : 0)
+    const sentido = nova.desc ? -1 : 1
+    // Empate no peso: por nome, sempre de A a Z.
+    const lista = [...todos].sort((x, y) =>
+      campo === 'ticker'
+        ? sentido * x.ticker.localeCompare(y.ticker, 'pt-BR')
+        : sentido * (chave(x) - chave(y)) || x.ticker.localeCompare(y.ticker, 'pt-BR'),
+    )
+    setOrdem(nova)
+    setRanking(lista.map((a) => a.ativo_id))
+  }
+
+  function adicionarAtivo(bloco: string) {
+    setErroNovo(null)
+    const ticker = tickerNovo.trim().toUpperCase()
+    if (!ticker) return setErroNovo('Digite o ticker.')
+    if (todos.some((a) => a.ticker.toUpperCase() === ticker)) return setErroNovo(`${ticker} já está nesta carteira.`)
+    const id = -(novos.length + 1)
+    setNovos((n) => [
+      ...n,
+      {
+        ativo_id: id,
+        ticker,
+        moeda: moedaNovo,
+        bloco_id: null,
+        bloco: null,
+        bloco_ordem: null,
+        quantidade: 0,
+        preco: null,
+        preco_em: null,
+        valor_brl: null,
+        custo_brl: 0,
+        peso_real: null,
+        peso_meta: 0,
+      },
+    ])
+    setPorAtivo((p) => ({ ...p, [id]: { destino: bloco, peso: '0' } }))
+    setTickerNovo('')
+    setNovoEm(null)
+  }
+
+  function tirarNovo(id: number) {
+    setNovos((n) => n.filter((a) => a.ativo_id !== id))
+    setPorAtivo((p) => {
+      const n = { ...p }
+      delete n[id]
+      return n
+    })
+  }
+
+  const alvoEm = (x: number, y: number) => {
+    const el = document.elementFromPoint(x, y)?.closest('[data-bloco]')
+    return el ? el.getAttribute('data-bloco') : null
+  }
   const pesoDoBloco = (chave: string) => paraNumero(editados.find((b) => b.chave === chave)?.peso ?? '')
   const somaAtivos = (chave: string) => ativosEm(chave).reduce((t, a) => t + (paraNumero(porAtivo[a.ativo_id].peso) ?? 0), 0)
   /** Divide 100% igualmente entre os ativos do bloco; o último leva o arredondamento. */
@@ -1061,47 +1157,47 @@ function FolhaMetas({
     const { error } = await supabase.rpc('salvar_metas_carteira', {
       p_bolso_id: carteira.bolso_id,
       p_blocos: editados.map((b) => ({ id: b.id, chave: b.chave, nome: b.nome.trim(), peso: (paraNumero(b.peso) ?? 0) / 100 })),
-      p_ativos: ativos.map((a) => {
+      p_ativos: todos.map((a) => {
         const e = porAtivo[a.ativo_id]
         const fora = e.destino.startsWith('c')
         return {
-          ativo_id: a.ativo_id,
+          ativo_id: a.ativo_id > 0 ? a.ativo_id : null,
+          ticker: a.ticker,
+          moeda: a.moeda,
           bloco: fora || e.destino === '' ? null : e.destino,
           peso: (paraNumero(e.peso) ?? 0) / 100,
           bolso_id: fora ? Number(e.destino.slice(1)) : carteira.bolso_id,
         }
       }),
     })
-    if (error) setErro('Não foi possível salvar.')
-    else onSalvo(soMover ? 'Ativos movidos.' : 'Metas salvas.')
+    if (error) setErro(error.message.includes('já está em') ? error.message : 'Não foi possível salvar.')
+    else onSalvo(soMover ? 'Ativos movidos.' : novos.length > 0 ? 'Metas salvas, com os ativos novos.' : 'Metas salvas.')
   }
 
-  function linhaAtivo(a: Alocacao) {
-    const e = porAtivo[a.ativo_id]
-    const fora = e.destino.startsWith('c')
+  /** Campo de destino: outro bloco, sem bloco ou (ativo que já existe) outra carteira. */
+  function campoDestino(a: Alocacao, e: AtivoEditado) {
     return (
-      <li key={a.ativo_id} className="linha-ativo-meta">
-        <span className="nome">
-          {a.ticker}
-          <small>{a.quantidade === 0 ? 'sem posição' : a.valor_brl === null ? 'sem preço' : reais(a.valor_brl)}</small>
-        </span>
-        <select
-          value={e.destino}
-          onChange={(ev) => mudarAtivo(a.ativo_id, { destino: ev.target.value })}
-          aria-label={`Bloco de ${a.ticker}`}
-        >
-          {!soMover && (
-            <optgroup label="Bloco">
-              {editados.map((b) => (
-                <option key={b.chave} value={b.chave}>
-                  {b.nome.trim() || 'Bloco sem nome'}
-                </option>
-              ))}
-              <option value="">Sem bloco</option>
-            </optgroup>
-          )}
-          {soMover && <option value="">Fica aqui</option>}
-          <optgroup label="Mover para">
+      <select
+        value={e.destino}
+        onChange={(ev) => {
+          mudarAtivo(a.ativo_id, { destino: ev.target.value })
+          setAberto(null)
+        }}
+        aria-label={`Bloco de ${a.ticker}`}
+      >
+        {!soMover && (
+          <optgroup label="Bloco">
+            {editados.map((b) => (
+              <option key={b.chave} value={b.chave}>
+                {b.nome.trim() || 'Bloco sem nome'}
+              </option>
+            ))}
+            <option value="">Sem bloco</option>
+          </optgroup>
+        )}
+        {soMover && <option value="">Fica aqui</option>}
+        {a.ativo_id > 0 && (
+          <optgroup label="Mover para a carteira">
             {destinos
               .filter((d) => d.tipo === 'carteira_principal' || d.tipo === 'carteira_satelite')
               .map((d) => (
@@ -1110,30 +1206,171 @@ function FolhaMetas({
                 </option>
               ))}
           </optgroup>
-        </select>
-        {!soMover && !fora && e.destino !== '' && (
+        )}
+      </select>
+    )
+  }
+
+  function linhaAtivo(a: Alocacao) {
+    const e = porAtivo[a.ativo_id]
+    const fora = e.destino.startsWith('c')
+    const novo = a.ativo_id < 0
+    const comPeso = !soMover && !fora && e.destino !== ''
+    const legenda = novo
+      ? `novo · ${a.moeda === 'USD' ? 'em dólar' : 'em reais'}`
+      : a.quantidade === 0
+        ? 'sem posição'
+        : a.valor_brl === null
+          ? 'sem preço'
+          : reais(a.valor_brl)
+    if (soMover) {
+      return (
+        <li key={a.ativo_id} className="linha-ativo-meta so-mover">
+          <span className="nome">
+            {a.ticker}
+            <small>{legenda}</small>
+          </span>
+          {campoDestino(a, e)}
+        </li>
+      )
+    }
+    const naCarteira = comPeso ? ((pesoDoBloco(e.destino) ?? 0) / 100) * ((paraNumero(e.peso) ?? 0) / 100) : 0
+    return (
+      <li
+        key={a.ativo_id}
+        className={`linha-ativo-meta${arrasto?.id === a.ativo_id ? ' arrastando' : ''}`}
+      >
+        <button
+          type="button"
+          className="alca"
+          aria-label={`Arrastar ${a.ticker} para outro bloco`}
+          title="Arraste para outro bloco"
+          onPointerDown={(ev) => {
+            ev.preventDefault()
+            ev.currentTarget.setPointerCapture(ev.pointerId)
+            ponteiro.current = { y: ev.clientY, folha: ev.currentTarget.closest('.folha') }
+            setArrasto({ id: a.ativo_id, ticker: a.ticker, x: ev.clientX, y: ev.clientY, alvo: null })
+          }}
+          onPointerMove={(ev) => {
+            if (arrasto?.id !== a.ativo_id) return
+            ponteiro.current.y = ev.clientY
+            setArrasto({ ...arrasto, x: ev.clientX, y: ev.clientY, alvo: alvoEm(ev.clientX, ev.clientY) })
+          }}
+          onPointerUp={(ev) => {
+            if (arrasto?.id !== a.ativo_id) return
+            const alvo = alvoEm(ev.clientX, ev.clientY)
+            if (alvo !== null && alvo !== e.destino) mudarAtivo(a.ativo_id, { destino: alvo })
+            setArrasto(null)
+          }}
+          onPointerCancel={() => setArrasto(null)}
+        >
+          ⠿
+        </button>
+        <button
+          type="button"
+          className="nome"
+          aria-expanded={aberto === a.ativo_id}
+          title="Mudar de bloco ou de carteira"
+          onClick={() => setAberto(aberto === a.ativo_id ? null : a.ativo_id)}
+        >
+          {a.ticker}
+          <small>{legenda}</small>
+        </button>
+        {comPeso ? (
           <label className="peso-ativo">
             <input
               className="campo"
               inputMode="decimal"
-              value={carregado ? e.peso : ''}
+              value={carregado || novo ? e.peso : ''}
               onChange={(ev) => mudarAtivo(a.ativo_id, { peso: ev.target.value })}
               aria-label={`Peso de ${a.ticker} no bloco (%)`}
             />
             %
           </label>
+        ) : (
+          <span />
         )}
-        {!soMover && !fora && e.destino !== '' && (() => {
-          const naCarteira = ((pesoDoBloco(e.destino) ?? 0) / 100) * ((paraNumero(e.peso) ?? 0) / 100)
-          if (naCarteira <= 0) return null
-          return (
-            <small className="peso-efetivo">
-              {pctCurto(naCarteira)} da carteira
-              {carteira.peso_meta > 0 && ` · ${pctCurto(naCarteira * carteira.peso_meta)} do total`}
-            </small>
-          )
-        })()}
+        {naCarteira > 0 && (
+          <small className="peso-efetivo">
+            {pctCurto(naCarteira)} da carteira
+            {carteira.peso_meta > 0 && ` · ${pctCurto(naCarteira * carteira.peso_meta)} do total`}
+          </small>
+        )}
+        {(aberto === a.ativo_id || fora) && (
+          <div className="destino-ativo">
+            <span>{fora ? 'Vai para' : 'Mover para'}</span>
+            {campoDestino(a, e)}
+            {novo && (
+              <button type="button" className="link perigo-link" onClick={() => tirarNovo(a.ativo_id)}>
+                Tirar
+              </button>
+            )}
+          </div>
+        )}
       </li>
+    )
+  }
+
+  /** Cabeçalho que ordena os ativos (vale para todos os blocos). */
+  function cabecalhoAtivos() {
+    const seta = (c: Ordem['campo']) => (ordem?.campo === c ? (ordem.desc ? ' ↓' : ' ↑') : '')
+    return (
+      <li className="cabecalho-ativos" aria-hidden={false}>
+        <span />
+        <button type="button" className="link" onClick={() => ordenar('ticker')}>
+          Ativo{seta('ticker')}
+        </button>
+        <button type="button" className="link" onClick={() => ordenar('peso')}>
+          % no bloco{seta('peso')}
+        </button>
+      </li>
+    )
+  }
+
+  /** "+ ativo": ticker e moeda de um ativo que ainda não se tem, para pôr na meta. */
+  function novoAtivo(bloco: string) {
+    if (novoEm !== bloco) {
+      return (
+        <button
+          type="button"
+          className="link"
+          onClick={() => {
+            setNovoEm(bloco)
+            setTickerNovo('')
+            setErroNovo(null)
+          }}
+        >
+          + ativo
+        </button>
+      )
+    }
+    return (
+      <div className="novo-ativo">
+        <input
+          className="campo"
+          value={tickerNovo}
+          placeholder="Ticker (ex.: BTLG11)"
+          autoFocus
+          autoCapitalize="characters"
+          onChange={(ev) => setTickerNovo(ev.target.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === 'Enter') adicionarAtivo(bloco)
+            if (ev.key === 'Escape') setNovoEm(null)
+          }}
+          aria-label="Ticker do ativo novo"
+        />
+        <select value={moedaNovo} onChange={(ev) => setMoedaNovo(ev.target.value as 'BRL' | 'USD')} aria-label="Moeda">
+          <option value="BRL">R$</option>
+          <option value="USD">US$</option>
+        </select>
+        <button type="button" className="secundario" onClick={() => adicionarAtivo(bloco)}>
+          Adicionar
+        </button>
+        <button type="button" className="link" onClick={() => setNovoEm(null)}>
+          Cancelar
+        </button>
+        {erroNovo && <p className="erro">{erroNovo}</p>}
+      </div>
     )
   }
 
@@ -1147,11 +1384,15 @@ function FolhaMetas({
       <p className="origem">
         {soMover
           ? 'Ativos de carteiras apagadas. Escolha para onde vai cada um; o histórico vai junto.'
-          : 'Peso de cada bloco na carteira e de cada ativo dentro do bloco: os dois somam 100%. Ao lado, quanto cada ativo fica na carteira e no total das carteiras. No campo do bloco, um ativo também pode ir para outra carteira.'}
+          : 'Peso de cada bloco na carteira e de cada ativo dentro do bloco: os dois somam 100%. Para mudar um ativo de bloco, arraste pela alça ⠿ ou toque no nome (que também o manda para outra carteira). "+ ativo" põe na meta um ativo que você ainda não tem.'}
       </p>
       {!soMover &&
         editados.map((b) => (
-          <div key={b.chave} className="cartao-cadastro bloco-meta">
+          <div
+            key={b.chave}
+            data-bloco={b.chave}
+            className={`cartao-cadastro bloco-meta${arrasto && arrasto.alvo === b.chave ? ' alvo-arrasto' : ''}`}
+          >
             <div className="cabecalho-bloco">
               <input
                 className="campo"
@@ -1189,8 +1430,11 @@ function FolhaMetas({
               </button>
             </div>
             <ul className="ativos-bloco">
+              {ativosEm(b.chave).length > 0 && cabecalhoAtivos()}
               {ativosEm(b.chave).map(linhaAtivo)}
-              {ativosEm(b.chave).length === 0 && <li className="origem">Nenhum ativo: escolha o bloco no campo de um ativo.</li>}
+              {ativosEm(b.chave).length === 0 && (
+                <li className="origem">Nenhum ativo: arraste um para cá ou use "+ ativo".</li>
+              )}
             </ul>
             {ativosEm(b.chave).length > 0 && (() => {
               const soma = somaAtivos(b.chave)
@@ -1209,6 +1453,7 @@ function FolhaMetas({
                 </div>
               )
             })()}
+            {novoAtivo(b.chave)}
           </div>
         ))}
       {!soMover && (
@@ -1225,12 +1470,18 @@ function FolhaMetas({
           + novo bloco
         </button>
       )}
-      {ativosEm('').length > 0 && (
-        <div className="cartao-cadastro bloco-meta">
+      {(ativosEm('').length > 0 || (arrasto && !soMover)) && (
+        <div
+          data-bloco=""
+          className={`cartao-cadastro bloco-meta${arrasto && arrasto.alvo === '' ? ' alvo-arrasto' : ''}`}
+        >
           <div className="cabecalho-bloco">
             <strong>{soMover ? 'Ficam aqui' : 'Sem bloco'}</strong>
           </div>
-          <ul className="ativos-bloco">{ativosEm('').map(linhaAtivo)}</ul>
+          <ul className="ativos-bloco">
+            {ativosEm('').map(linhaAtivo)}
+            {ativosEm('').length === 0 && <li className="origem">Solte aqui para tirar do bloco.</li>}
+          </ul>
         </div>
       )}
       {saindo.length > 0 && (
@@ -1245,6 +1496,11 @@ function FolhaMetas({
         <p className="total-orc">
           Blocos <strong>{totalBlocos.toFixed(1).replace('.', ',')}%</strong>
         </p>
+      )}
+      {arrasto && (
+        <div className="fantasma-arrasto" style={{ left: arrasto.x, top: arrasto.y }} aria-hidden="true">
+          {arrasto.ticker}
+        </div>
       )}
       {erro && <p className="erro">{erro}</p>}
       <button type="button" className="principal" onClick={salvar}>
