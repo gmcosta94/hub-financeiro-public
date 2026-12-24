@@ -2599,16 +2599,24 @@ button.link {
   font-weight: 400;
 }
 
-/* Carteiras: no celular os cartões viram uma lista só, na ordem do código
-   (principal, aporte, ferramentas, previdência, satélite). */
+/* Carteiras: no celular os cartões viram uma lista só — distribuição, principal,
+   aporte, ferramentas, previdência e satélites. */
 .grade-carteira {
   display: flex;
   flex-direction: column;
 }
 
+.grade-carteira > .coluna-carteiras,
 .grade-carteira > .coluna-lateral {
   display: contents;
 }
+
+.grade-carteira .area-distribuicao { order: 1; }
+.grade-carteira .area-principal { order: 2; }
+.grade-carteira .cartao-aporte { order: 3; }
+.grade-carteira .acoes-carteira { order: 4; }
+.grade-carteira .cartao-previdencia { order: 5; }
+.grade-carteira .area-satelite { order: 6; }
 
 .acoes-carteira {
   display: grid;
@@ -3360,42 +3368,19 @@ button.link {
     align-items: start;
   }
 
-  /* Principal ao lado da coluna (aporte, ferramentas, previdência), com a mesma
-     altura; satélite embaixo da principal. */
+  /* Carteiras numa coluna larga; aporte, ferramentas e previdência ao lado. */
   .grade-carteira {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    grid-template-areas:
-      'principal lateral'
-      'satelite .';
     gap: 0 24px;
     align-items: start;
   }
 
-  .grade-carteira > .area-principal {
-    grid-area: principal;
-    align-self: stretch;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .grade-carteira > .area-principal > .painel-corpo {
-    flex: 1;
-  }
-
-  .grade-carteira > .area-principal .pe-meta {
-    margin-top: auto;
-  }
-
+  .grade-carteira > .coluna-carteiras,
   .grade-carteira > .coluna-lateral {
-    grid-area: lateral;
     display: flex;
     flex-direction: column;
     min-width: 0;
-  }
-
-  .grade-carteira > .area-satelite {
-    grid-area: satelite;
   }
 
   /* Aposentadoria e reserva com a mesma altura. */
@@ -3775,4 +3760,265 @@ button.link.adicionar-categoria {
 .folha header .voltar-folha {
   font-size: 0.95rem;
   align-self: center;
+}
+
+/* Aporte do mês: uma linha por ativo (carteira em cima; ativo, peso e tirar; valor
+   embaixo) e como as carteiras ficam depois. */
+.linhas-aporte {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.linhas-aporte > li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.carteira-linha,
+.valor-linha {
+  color: var(--suave);
+  font-size: 0.8rem;
+}
+
+.valor-linha {
+  font-variant-numeric: tabular-nums;
+}
+
+.linha-aporte {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.peso-valor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.peso-aporte {
+  flex-shrink: 0;
+  width: 5.5rem;
+}
+
+.linha-aporte select {
+  min-width: 0;
+  padding: 8px 28px 8px 8px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background-color: var(--cartao);
+}
+
+.peso-aporte,
+.peso-carteira,
+.peso-ativo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--suave);
+}
+
+.peso-aporte input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background: var(--cartao);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+button.link.tirar {
+  padding: 4px 6px;
+  font-size: 1.1rem;
+  color: var(--suave);
+}
+
+.pe-aporte {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+
+.pe-aporte small {
+  color: var(--suave);
+}
+
+.depois-aporte {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--linha);
+}
+
+.depois-aporte > small {
+  color: var(--suave);
+}
+
+.depois-aporte ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.depois-aporte li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 8px;
+  padding: 3px 0;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.depois-aporte li small {
+  color: var(--suave);
+}
+
+/* Gerir carteiras e metas de uma carteira. */
+.lista-carteiras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.linha-carteira,
+.cabecalho-bloco {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.linha-carteira > .campo,
+.cabecalho-bloco > .campo {
+  flex: 1;
+}
+
+.cabecalho-bloco > strong {
+  padding: 4px 0;
+}
+
+.nome-fixo {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.nome-fixo small {
+  color: var(--suave);
+  font-weight: 400;
+}
+
+.peso-carteira .campo,
+.peso-ativo .campo {
+  width: 5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.peso-ativo .campo {
+  width: 4.5rem;
+  padding: 6px 8px;
+}
+
+.pe-carteira {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--suave);
+}
+
+.lista-carteiras .confirmar-apagar {
+  margin-top: 8px;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.lista-carteiras .confirmar-apagar p {
+  margin: 0;
+  text-align: left;
+}
+
+button.link.adicionar-carteira,
+.folha > .voltar-folha {
+  align-self: flex-start;
+}
+
+.nao-alocados {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.nao-alocados small {
+  color: var(--suave);
+}
+
+.ativos-bloco {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.linha-ativo-meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem) 5.5rem;
+  align-items: center;
+  gap: 8px;
+}
+
+.linha-ativo-meta .nome {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.linha-ativo-meta .nome small {
+  color: var(--suave);
+  font-size: 0.78rem;
+}
+
+.linha-ativo-meta select {
+  min-width: 0;
+  padding: 6px 26px 6px 8px;
+  border: 1px solid var(--linha);
+  border-radius: 8px;
+  background-color: var(--cartao);
+  font-size: 0.9rem;
+}
+
+/* No celular, o nome do ativo numa linha e bloco e peso embaixo. */
+@media (max-width: 480px) {
+  .linha-ativo-meta {
+    grid-template-columns: minmax(0, 1fr) 5.5rem;
+    gap: 4px 8px;
+  }
+
+  .linha-ativo-meta .nome {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
 }

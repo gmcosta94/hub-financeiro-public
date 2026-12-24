@@ -68,8 +68,10 @@ insert into cenario (nome, ordem) values
   ('Ideal', 1), ('Reduzido', 2), ('Mínimo', 3), ('Economia', 4);
 
 -- Bolsos fixos (os de projeto nascem junto com cada projeto) -----------------
-insert into bolso (nome, tipo, conta_na_poupanca) values
-  ('Reserva de Emergência',     'reserva',            true),
-  ('Carteira Principal',        'carteira_principal', true),
-  ('Carteira Satélite',         'carteira_satelite',  true),
-  ('Amortização do Apartamento','amortizacao',        true);
+-- A principal já vem da migration 20261223000001 (gerir carteiras).
+insert into bolso (nome, tipo, conta_na_poupanca, peso_meta) values
+  ('Reserva de Emergência',     'reserva',            true, null),
+  ('Carteira Principal',        'carteira_principal', true, 1),
+  ('Carteira Satélite',         'carteira_satelite',  true, 0),
+  ('Amortização do Apartamento','amortizacao',        true, null)
+on conflict (nome) do nothing;

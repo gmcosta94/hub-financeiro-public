@@ -162,10 +162,10 @@ export function NovoLancamento({
       setContas(
         (con.data as (Conta & { ativa: boolean })[]).filter((c) => c.ativa || c.id === editar?.conta_id),
       )
-      // Projeto encerrado não recebe aporte.
+      // Projeto encerrado não recebe aporte; "Não alocados" só guarda ativos de carteira apagada.
       setBolsos(
         (bol.data as unknown as Bolso[])
-          .filter((b) => !b.projeto || b.projeto.status === 'ativo')
+          .filter((b) => b.tipo !== 'nao_alocados' && (!b.projeto || b.projeto.status === 'ativo'))
           .sort(
             (a, b) =>
               (ORDEM_BOLSO[a.tipo] ?? 9) - (ORDEM_BOLSO[b.tipo] ?? 9) ||

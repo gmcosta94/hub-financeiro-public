@@ -12,11 +12,12 @@ import { Reserva } from './Reserva'
  * 1. total investido, a rentabilidade geral e a composição;
  * 2. objetivos: aposentadoria e reserva de emergência;
  * 3. rentabilidade de cada carteira desde o início;
- * 4. carteira principal: meta × real por bloco (abre nos ativos) e o aporte do mês;
- * 5. carteira satélite (por grupo) e previdência.
- * A conta está no banco (alocacao_carteira, sugestao_aporte, posicao_carteira,
- * rentabilidade_investimentos, objetivo_situacao, projetos_situacao). Preços à mão;
- * câmbio e IPCA do Banco Central.
+ * 4. distribuição entre as carteiras (meta × real, "Gerir carteiras"), a principal e
+ *    cada satélite com meta × real por bloco (abre nos ativos), o aporte do mês e a
+ *    previdência.
+ * A conta está no banco (distribuicao_carteiras, sugestao_aporte_carteiras,
+ * alocacao_carteira, posicao_carteira, rentabilidade_investimentos, objetivo_situacao,
+ * projetos_situacao). Preços à mão; câmbio e IPCA do Banco Central.
  */
 
 type Alocacao = {
@@ -34,39 +35,52 @@ type Alocacao = {
   peso_real: number | null
   peso_meta: number
 }
+type TipoCarteira = 'carteira_principal' | 'carteira_satelite' | 'previdencia' | 'nao_alocados'
+type CarteiraReal = {
+  bolso_id: number
+  nome: string
+  tipo: TipoCarteira
+  valor_brl: number
+  peso_real: number | null
+  peso_meta: number
+}
 type Posicao = {
   ativo_id: number
   ticker: string
-  grupo: string | null
   moeda: 'BRL' | 'USD'
-  bolso: string
+  bolso_id: number
   quantidade: number
   preco: number | null
   valor_brl: number | null
   custo_brl: number
 }
-type Sugestao = { ativo_id: number; ticker: string; bloco: string; moeda: string; sugerido_brl: number; quantidade_aprox: number | null }
-type Bloco = { id: number; nome: string; peso_meta: number; ordem: number; bolso_id: number | null }
-type GrupoMeta = { nome: string; real: number; meta: number; valor: number; ativos: Alocacao[] }
+type Bloco = { id: number; nome: string; peso_meta: number; ordem: number; bolso_id: number }
+type LinhaMeta = { chave: string; nome: string; real: number; meta: number; valor: number | null }
+type GrupoMeta = LinhaMeta & { valor: number; itens: LinhaMeta[] }
+type Folhas =
+  | { tipo: 'precos' }
+  | { tipo: 'operacao' }
+  | { tipo: 'carteiras' }
+  | { tipo: 'metas'; bolsoId: number; voltar?: boolean }
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(1).replace('.', ',')}%`)
 const num = (v: number, casas = 4) => v.toLocaleString('pt-BR', { maximumFractionDigits: casas })
+const pctTexto = (v: number) => String(Math.round(v * 1000) / 10).replace('.', ',')
+/** O que aparece de uma carteira: o que tem posição e o que tem meta (ainda a comprar). */
+const visivel = (a: Alocacao) => a.quantidade !== 0 || a.peso_meta > 0
 
 export function Carteira({ podeEditar }: { podeEditar: boolean }) {
   const [versao, setVersao] = useState(0)
   const [dados, setDados] = useState<{
-    alocacao: Alocacao[]
-    alocacaoSatelite: Alocacao[]
-    sateliteId: number | null
+    carteiras: CarteiraReal[]
+    alocacoes: Record<number, Alocacao[]>
     posicao: Posicao[]
     blocos: Bloco[]
     cambio: { data: string; usd_brl: number } | null
   } | null>(null)
-  const [aporte, setAporte] = useState<number | null>(null) // centavos
   const rent = useRentabilidade(versao, podeEditar)
   const reserva = useReserva(versao)
-  const [sugestao, setSugestao] = useState<Sugestao[] | null>(null)
-  const [folha, setFolha] = useState<'precos' | 'operacao' | 'metas' | 'metas-satelite' | null>(null)
+  const [folha, setFolha] = useState<Folhas | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
 
   useEffect(() => {
@@ -82,67 +96,86 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
 
   useEffect(() => {
     let cancelado = false
-    supabase
-      .from('bolso')
-      .select('id')
-      .eq('tipo', 'carteira_satelite')
-      .limit(1)
-      .maybeSingle()
-      .then(async ({ data: sat }) => {
-        const sateliteId = (sat as { id: number } | null)?.id ?? null
-        const [a, s, p, b, c] = await Promise.all([
-          supabase.rpc('alocacao_carteira'),
-          sateliteId ? supabase.rpc('alocacao_carteira', { p_bolso_id: sateliteId }) : Promise.resolve({ data: [] }),
-          supabase.rpc('posicao_carteira'),
-          supabase.from('bloco').select('id,nome,peso_meta,ordem,bolso_id').order('ordem'),
-          supabase.from('cambio').select('data,usd_brl').order('data', { ascending: false }).limit(1),
-        ])
-        if (cancelado) return
-        setDados({
-          alocacao: (a.data ?? []) as Alocacao[],
-          // Ativos já vendidos (quantidade zero) saem da satélite.
-          alocacaoSatelite: ((s.data ?? []) as Alocacao[]).filter((x) => x.quantidade !== 0),
-          sateliteId,
-          posicao: (p.data ?? []) as Posicao[],
-          blocos: (b.data ?? []) as Bloco[],
-          cambio: ((c.data ?? []) as { data: string; usd_brl: number }[])[0] ?? null,
-        })
+    supabase.rpc('distribuicao_carteiras').then(async ({ data: d }) => {
+      const carteiras = (d ?? []) as CarteiraReal[]
+      const [p, b, c, ...alocs] = await Promise.all([
+        supabase.rpc('posicao_carteira'),
+        supabase.from('bloco').select('id,nome,peso_meta,ordem,bolso_id').order('ordem'),
+        supabase.from('cambio').select('data,usd_brl').order('data', { ascending: false }).limit(1),
+        ...carteiras.map((k) => supabase.rpc('alocacao_carteira', { p_bolso_id: k.bolso_id })),
+      ])
+      if (cancelado) return
+      setDados({
+        carteiras,
+        alocacoes: Object.fromEntries(carteiras.map((k, i) => [k.bolso_id, (alocs[i].data ?? []) as Alocacao[]])),
+        posicao: (p.data ?? []) as Posicao[],
+        blocos: (b.data ?? []) as Bloco[],
+        cambio: ((c.data ?? []) as { data: string; usd_brl: number }[])[0] ?? null,
       })
+    })
     return () => {
       cancelado = true
     }
   }, [versao])
 
-  const alocacao = useMemo(() => dados?.alocacao ?? [], [dados])
-  const satelite = (dados?.posicao ?? []).filter((p) => p.bolso === 'Carteira Satélite' && p.quantidade !== 0)
-  // Previdência é um bolso à parte: fora das metas, mas conta na poupança.
-  const previdencia = (dados?.posicao ?? []).filter((p) => p.bolso === 'Previdência' && p.quantidade !== 0)
-  const totalPrincipal = alocacao.reduce((s, a) => s + (a.valor_brl ?? 0), 0)
-  const totalSatelite = satelite.reduce((s, a) => s + (a.valor_brl ?? 0), 0)
-  const totalPrevidencia = previdencia.reduce((s, a) => s + (a.valor_brl ?? 0), 0)
+  const carteiras = useMemo(() => dados?.carteiras ?? [], [dados])
+  const principal = carteiras.find((c) => c.tipo === 'carteira_principal')
+  const satelites = carteiras.filter((c) => c.tipo === 'carteira_satelite')
+  const prevCarteira = carteiras.find((c) => c.tipo === 'previdencia')
+  const naoAlocados = carteiras.find((c) => c.tipo === 'nao_alocados')
+  const alocacaoDe = (id: number | undefined) => (id === undefined ? [] : (dados?.alocacoes[id] ?? []))
+  // Previdência é "1 posição": contribuição e resgate mexem só no valor.
+  const previdencia = alocacaoDe(prevCarteira?.bolso_id).filter((a) => a.quantidade !== 0)
+  const totalCarteiras = carteiras.reduce((s, c) => s + c.valor_brl, 0)
+  const totalSatelites = satelites.reduce((s, c) => s + c.valor_brl, 0) + (naoAlocados?.valor_brl ?? 0)
 
-  const alocacaoSatelite = useMemo(() => dados?.alocacaoSatelite ?? [], [dados])
-  const blocos = useMemo(() => agruparBlocos(alocacao), [alocacao])
-  const blocosSatelite = useMemo(() => agruparBlocos(alocacaoSatelite).sort((x, y) => y.valor - x.valor), [alocacaoSatelite])
-  const blocosPrincipal = (dados?.blocos ?? []).filter((b) => b.bolso_id === null)
-  const blocosDaSatelite = (dados?.blocos ?? []).filter((b) => b.bolso_id !== null && b.bolso_id === dados?.sateliteId)
+  const distribuicao = useMemo(() => {
+    const total = carteiras.reduce((s, c) => s + c.valor_brl, 0)
+    return carteiras
+      .filter((c) => c.tipo !== 'nao_alocados' || c.valor_brl !== 0)
+      .map((c): GrupoMeta => {
+        const grupos = agruparBlocos((dados?.alocacoes[c.bolso_id] ?? []).filter(visivel))
+        const soAtivos = grupos.length === 1 && grupos[0].chave === 'sem-bloco'
+        const itens = (soAtivos ? grupos[0].itens : grupos).map((g) => ({
+          chave: g.chave,
+          nome: g.nome,
+          real: total > 0 ? (g.valor ?? 0) / total : 0,
+          meta: c.peso_meta * g.meta,
+          valor: g.valor,
+        }))
+        return { chave: `c${c.bolso_id}`, nome: c.nome, real: c.peso_real ?? 0, meta: c.peso_meta, valor: c.valor_brl, itens }
+      })
+  }, [carteiras, dados])
 
   function avisar(m: string) {
     setAviso(m)
     setTimeout(() => setAviso(null), 2500)
   }
 
-  async function sugerir() {
-    if (!aporte) return
-    const { data } = await supabase.rpc('sugestao_aporte', { p_valor: aporte / 100 })
-    setSugestao((data ?? []) as Sugestao[])
+  function salvo(m: string) {
+    setFolha(null)
+    setVersao((v) => v + 1)
+    avisar(m)
   }
 
-  const semPreco = alocacao.filter((a) => a.quantidade !== 0 && a.preco === null)
+  // Ativos que se pode comprar, por carteira (sem os não alocados).
+  const ativosParaAporte = carteiras
+    .filter((c) => c.tipo !== 'nao_alocados')
+    .map((c) => ({
+      carteira: c,
+      ativos: alocacaoDe(c.bolso_id).filter(visivel),
+    }))
+  const todosOsAtivos = carteiras.flatMap((c) =>
+    alocacaoDe(c.bolso_id)
+      .filter(visivel)
+      .map((a) => ({ ...a, saldo: c.tipo === 'previdencia' })),
+  )
+  const semPreco = todosOsAtivos.filter((a) => a.quantidade !== 0 && a.preco === null)
 
   const todos = rent.dados?.linhas.find((l) => !l.bolso)?.r
   const saldoReserva = reserva.dados?.reserva?.saldo ?? 0
-  const totalGeral = totalPrincipal + totalSatelite + totalPrevidencia + saldoReserva
+  const totalGeral = totalCarteiras + saldoReserva
+  const carteiraDaFolha = folha?.tipo === 'metas' ? carteiras.find((c) => c.bolso_id === folha.bolsoId) : undefined
 
   return (
     <main className="carteira investimentos">
@@ -162,9 +195,13 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
         <Segmentos
           partes={[
             { nome: 'Reserva', valor: saldoReserva, serie: 3 },
-            { nome: 'Carteira principal', valor: totalPrincipal, serie: 1 },
-            { nome: 'Carteira satélite', valor: totalSatelite, serie: 2 },
-            { nome: 'Previdência', valor: totalPrevidencia, serie: 4 },
+            { nome: principal?.nome ?? 'Carteira principal', valor: principal?.valor_brl ?? 0, serie: 1 },
+            {
+              nome: satelites.length === 1 && !naoAlocados?.valor_brl ? satelites[0].nome : 'Satélites',
+              valor: totalSatelites,
+              serie: 2,
+            },
+            { nome: 'Previdência', valor: prevCarteira?.valor_brl ?? 0, serie: 4 },
           ]}
           formato={reais}
         />
@@ -202,80 +239,80 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
         </Cartao>
       )}
 
-      {/* 4. Carteira principal com aporte, ferramentas e previdência ao lado; satélite
-          embaixo. No celular, um embaixo do outro nessa mesma ordem. */}
+      {/* 4. Carteiras à esquerda (distribuição, principal, satélites) e aporte,
+          ferramentas e previdência à direita. No celular, uma lista só: distribuição,
+          principal, aporte, ferramentas, previdência e satélites. */}
       <div className="grade-carteira">
-        <MetaReal
-          titulo="Carteira principal · meta × real"
-          total={totalPrincipal}
-          blocos={blocos}
-          classe="area-principal"
-          onEditarMetas={podeEditar ? () => setFolha('metas') : undefined}
-          rodape={
-            dados?.cambio && (
-              <p className="origem">
-                Dólar a {num(dados.cambio.usd_brl)} em {nomeDoDia(dados.cambio.data)}. Pesos sobre a carteira principal.
-              </p>
+        <div className="coluna-carteiras">
+          <MetaReal
+            titulo="Carteiras · meta × real"
+            total={totalCarteiras}
+            blocos={distribuicao}
+            classe="area-distribuicao"
+            rotuloItens="blocos"
+            onEditarMetas={podeEditar ? () => setFolha({ tipo: 'carteiras' }) : undefined}
+            rotuloEditar="Gerir carteiras"
+            rodape={<p className="origem">Pesos sobre o total das carteiras e da previdência, sem a reserva.</p>}
+          />
+
+          {principal && (
+            <MetaReal
+              titulo={`${principal.nome} · meta × real`}
+              total={principal.valor_brl}
+              blocos={agruparBlocos(alocacaoDe(principal.bolso_id).filter(visivel))}
+              classe="area-principal"
+              onEditarMetas={podeEditar ? () => setFolha({ tipo: 'metas', bolsoId: principal.bolso_id }) : undefined}
+              rodape={
+                dados?.cambio && (
+                  <p className="origem">
+                    Dólar a {num(dados.cambio.usd_brl)} em {nomeDoDia(dados.cambio.data)}. Pesos sobre a carteira.
+                  </p>
+                )
+              }
+            />
+          )}
+
+          {satelites.map((s) => {
+            const ativos = alocacaoDe(s.bolso_id).filter(visivel)
+            return (
+              <MetaReal
+                key={s.bolso_id}
+                titulo={`${s.nome} · meta × real`}
+                total={s.valor_brl}
+                blocos={agruparBlocos(ativos)}
+                classe="area-satelite"
+                vazio={ativos.length === 0 ? 'Nenhum ativo ainda: mova ativos para cá em "Editar metas" de outra carteira.' : undefined}
+                onEditarMetas={podeEditar ? () => setFolha({ tipo: 'metas', bolsoId: s.bolso_id }) : undefined}
+                rodape={<p className="origem">Pesos sobre a carteira.</p>}
+              />
             )
-          }
-        />
+          })}
+        </div>
 
         <div className="coluna-lateral">
-          <Cartao titulo="Aporte do mês" classe="cartao-aporte">
-            <p className="origem">Quanto vai para a carteira principal: a sugestão reforça o que está abaixo da meta, sem vender nada.</p>
-            <div className="campo-valor">
-              <span>R$</span>
-              <input
-                inputMode="numeric"
-                placeholder="0,00"
-                value={aporte ? centavosTexto(aporte) : ''}
-                onChange={(e) => {
-                  const lido = lerDigitado(e.target.value)
-                  if (lido) {
-                    setAporte(lido.centavos)
-                    setSugestao(null)
-                  }
-                }}
-                aria-label="Valor do aporte"
-              />
-            </div>
-            <button type="button" className="principal" disabled={!aporte} onClick={sugerir}>
-              Sugerir
-            </button>
-            {sugestao && (
-              <ul className="lista-painel">
-                {sugestao.length === 0 && <li className="origem">Nada a sugerir.</li>}
-                {sugestao.map((s) => (
-                  <li key={s.ativo_id} className="linha-painel">
-                    <span>
-                      {s.ticker} <small>{s.bloco}</small>
-                    </span>
-                    <span>
-                      {reais(s.sugerido_brl)}
-                      {s.quantidade_aprox !== null && <small> ≈ {num(s.quantidade_aprox)} cotas</small>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {semPreco.length > 0 && (
-              <p className="origem">Sem preço: {semPreco.map((a) => a.ticker).join(', ')}. A sugestão trata esses como zerados.</p>
-            )}
-          </Cartao>
+          {dados && (
+            <AporteDoMes
+              key={versao}
+              carteiras={ativosParaAporte}
+              total={totalCarteiras}
+              cambio={dados.cambio?.usd_brl ?? null}
+              semPreco={semPreco.map((a) => a.ticker)}
+            />
+          )}
 
           {podeEditar && (
             <div className="acoes-carteira">
-              <button type="button" className="secundario" onClick={() => setFolha('precos')}>
+              <button type="button" className="secundario" onClick={() => setFolha({ tipo: 'precos' })}>
                 Atualizar preços
               </button>
-              <button type="button" className="secundario" onClick={() => setFolha('operacao')}>
+              <button type="button" className="secundario" onClick={() => setFolha({ tipo: 'operacao' })}>
                 Registrar operação
               </button>
             </div>
           )}
 
           {previdencia.length > 0 && (
-            <Cartao titulo="Previdência" extra={reais(totalPrevidencia)}>
+            <Cartao titulo="Previdência" extra={reais(prevCarteira?.valor_brl ?? 0)} classe="cartao-previdencia">
               <ul className="lista-painel">
                 {previdencia.map((a) => {
                   const ganho = a.valor_brl === null ? null : a.valor_brl - a.custo_brl
@@ -296,17 +333,6 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
             </Cartao>
           )}
         </div>
-
-        {satelite.length > 0 && (
-          <MetaReal
-            titulo="Carteira satélite · meta × real"
-            total={totalSatelite}
-            blocos={blocosSatelite}
-            classe="area-satelite"
-            onEditarMetas={podeEditar ? () => setFolha('metas-satelite') : undefined}
-            rodape={<p className="origem">Blocos pelos grupos do MyProfit. Pesos sobre a carteira satélite.</p>}
-          />
-        )}
       </div>
 
       {aviso && (
@@ -315,56 +341,423 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
         </p>
       )}
 
-      {folha === 'precos' && dados && (
+      {folha?.tipo === 'precos' && dados && (
         <FolhaPrecos
-          ativos={[
-            ...alocacao.map((a) => ({ id: a.ativo_id, ticker: a.ticker, moeda: a.moeda, preco: a.preco, saldo: false })),
-            ...previdencia.map((s) => ({ id: s.ativo_id, ticker: s.ticker, moeda: s.moeda, preco: s.preco, saldo: true })),
-            ...satelite.map((s) => ({ id: s.ativo_id, ticker: s.ticker, moeda: s.moeda, preco: s.preco, saldo: false })),
-          ]}
+          ativos={todosOsAtivos.map((a) => ({ id: a.ativo_id, ticker: a.ticker, moeda: a.moeda, preco: a.preco, saldo: a.saldo }))}
           cambio={dados.cambio?.usd_brl ?? null}
           onFechar={() => setFolha(null)}
-          onSalvo={() => {
-            setFolha(null)
-            setVersao((v) => v + 1)
-            setSugestao(null)
-            avisar('Preços atualizados.')
-          }}
+          onSalvo={() => salvo('Preços atualizados.')}
         />
       )}
-      {folha === 'operacao' && dados && (
+      {folha?.tipo === 'operacao' && dados && (
         <FolhaOperacao
-          ativos={[
-            ...alocacao.map((a) => ({ id: a.ativo_id, ticker: a.ticker, saldo: false })),
-            ...previdencia.map((a) => ({ id: a.ativo_id, ticker: a.ticker, saldo: true })),
-            ...satelite.map((a) => ({ id: a.ativo_id, ticker: a.ticker, saldo: false })),
-          ]}
+          ativos={todosOsAtivos.map((a) => ({ id: a.ativo_id, ticker: a.ticker, saldo: a.saldo }))}
           onFechar={() => setFolha(null)}
-          onSalvo={() => {
-            setFolha(null)
-            setVersao((v) => v + 1)
-            setSugestao(null)
-            avisar('Operação registrada.')
-          }}
+          onSalvo={() => salvo('Operação registrada.')}
         />
       )}
-      {(folha === 'metas' || folha === 'metas-satelite') && dados && (
-        <FolhaMetas
-          titulo={folha === 'metas' ? 'Metas da carteira principal' : 'Metas da carteira satélite'}
-          blocos={folha === 'metas' ? blocosPrincipal : blocosDaSatelite}
-          ativos={folha === 'metas' ? alocacao : alocacaoSatelite}
+      {folha?.tipo === 'carteiras' && dados && (
+        <FolhaCarteiras
+          carteiras={carteiras}
+          ativosPorCarteira={Object.fromEntries(carteiras.map((c) => [c.bolso_id, alocacaoDe(c.bolso_id).filter(visivel).length]))}
+          onAlocar={() => naoAlocados && setFolha({ tipo: 'metas', bolsoId: naoAlocados.bolso_id, voltar: true })}
           onFechar={() => setFolha(null)}
-          onSalvo={() => {
-            setFolha(null)
-            setVersao((v) => v + 1)
-            setSugestao(null)
-            avisar('Metas salvas.')
-          }}
+          onSalvo={salvo}
+        />
+      )}
+      {folha?.tipo === 'metas' && dados && carteiraDaFolha && (
+        <FolhaMetas
+          carteira={carteiraDaFolha}
+          blocos={dados.blocos.filter((b) => b.bolso_id === carteiraDaFolha.bolso_id)}
+          ativos={alocacaoDe(carteiraDaFolha.bolso_id).filter(
+            (a) => visivel(a) || carteiraDaFolha.tipo === 'nao_alocados',
+          )}
+          destinos={carteiras.filter((c) => c.bolso_id !== carteiraDaFolha.bolso_id)}
+          onVoltar={folha.voltar ? () => setFolha({ tipo: 'carteiras' }) : undefined}
+          onFechar={() => setFolha(null)}
+          onSalvo={salvo}
         />
       )}
     </main>
   )
 }
+
+/**
+ * Aporte do mês: o valor se divide entre as carteiras para chegar mais perto da meta
+ * de cada uma (sugestao_aporte_carteiras), num ativo por carteira — o mais abaixo da
+ * meta dela. Ativo e peso de cada linha se mudam; dá para tirar e pôr linhas. O valor
+ * de cada linha é o aporte × peso ÷ soma dos pesos, e embaixo fica como as carteiras
+ * ficam depois.
+ */
+type LinhaAporte = { chave: string; bolso_id: number; ativo_id: number | null; peso: string }
+type SugestaoCarteira = { bolso_id: number; sugerido_brl: number; ativo_id: number | null }
+
+function AporteDoMes({
+  carteiras,
+  total,
+  cambio,
+  semPreco,
+}: {
+  carteiras: { carteira: CarteiraReal; ativos: Alocacao[] }[]
+  total: number
+  cambio: number | null
+  semPreco: string[]
+}) {
+  const [aporte, setAporte] = useState<number | null>(null) // centavos
+  const [linhas, setLinhas] = useState<LinhaAporte[] | null>(null)
+  const [proxima, setProxima] = useState(0)
+
+  const ativoPorId = new Map(carteiras.flatMap((c) => c.ativos.map((a) => [a.ativo_id, { ...a, carteira: c.carteira }])))
+
+  async function sugerir() {
+    if (!aporte) return
+    const { data } = await supabase.rpc('sugestao_aporte_carteiras', { p_valor: aporte / 100 })
+    const sugestao = ((data ?? []) as SugestaoCarteira[]).filter((s) => s.sugerido_brl > 0)
+    setLinhas(
+      sugestao.map((s, i) => ({
+        chave: `s${i}`,
+        bolso_id: s.bolso_id,
+        ativo_id: s.ativo_id,
+        peso: (Math.round((s.sugerido_brl / (aporte / 100)) * 10000) / 100).toString().replace('.', ','),
+      })),
+    )
+  }
+
+  const valor = (aporte ?? 0) / 100
+  const pesos = (linhas ?? []).map((l) => Math.max(paraNumero(l.peso) ?? 0, 0))
+  const somaPesos = pesos.reduce((s, p) => s + p, 0)
+  const valorDa = (i: number) => (somaPesos > 0 ? (valor * pesos[i]) / somaPesos : 0)
+
+  function mudar(chave: string, m: Partial<LinhaAporte>) {
+    setLinhas((ls) => (ls ?? []).map((l) => (l.chave === chave ? { ...l, ...m } : l)))
+  }
+
+  // Como cada carteira fica depois do aporte.
+  const depois = carteiras
+    .filter((c) => c.carteira.peso_meta > 0 || c.carteira.valor_brl > 0)
+    .map(({ carteira }) => {
+      const entra = (linhas ?? []).reduce((s, l, i) => s + (l.bolso_id === carteira.bolso_id ? valorDa(i) : 0), 0)
+      return { carteira, entra, peso: total + valor > 0 ? (carteira.valor_brl + entra) / (total + valor) : 0 }
+    })
+
+  return (
+    <Cartao titulo="Aporte do mês" classe="cartao-aporte">
+      <p className="origem">
+        O valor se divide entre as carteiras para chegar mais perto da meta de cada uma, num ativo por carteira, sem vender
+        nada. Ativo e peso de cada linha se mudam.
+      </p>
+      <div className="campo-valor">
+        <span>R$</span>
+        <input
+          inputMode="numeric"
+          placeholder="0,00"
+          value={aporte ? centavosTexto(aporte) : ''}
+          onChange={(e) => {
+            const lido = lerDigitado(e.target.value)
+            if (lido) {
+              setAporte(lido.centavos)
+              setLinhas(null)
+            }
+          }}
+          aria-label="Valor do aporte"
+        />
+      </div>
+      <button type="button" className="principal" disabled={!aporte} onClick={sugerir}>
+        Sugerir
+      </button>
+      {linhas && (
+        <>
+          <ul className="linhas-aporte">
+            {linhas.length === 0 && <li className="origem">Nada a sugerir: defina as metas em "Gerir carteiras".</li>}
+            {linhas.map((l, i) => {
+              const a = l.ativo_id === null ? undefined : ativoPorId.get(l.ativo_id)
+              const nomeCarteira = (a?.carteira ?? carteiras.find((c) => c.carteira.bolso_id === l.bolso_id)?.carteira)?.nome
+              const v = valorDa(i)
+              const cotas =
+                a && a.preco && a.carteira.tipo !== 'previdencia'
+                  ? v / (a.preco * (a.moeda === 'USD' ? (cambio ?? 0) : 1))
+                  : null
+              return (
+                <li key={l.chave}>
+                  <small className="carteira-linha">{nomeCarteira}</small>
+                  <div className="linha-aporte">
+                    <select
+                      value={l.ativo_id ?? ''}
+                      onChange={(e) => {
+                        const id = Number(e.target.value)
+                        mudar(l.chave, { ativo_id: id, bolso_id: ativoPorId.get(id)?.carteira.bolso_id ?? l.bolso_id })
+                      }}
+                      aria-label="Ativo"
+                    >
+                      {l.ativo_id === null && <option value="">Escolha o ativo</option>}
+                      {carteiras
+                        .filter((c) => c.ativos.length > 0)
+                        .map((c) => (
+                          <optgroup key={c.carteira.bolso_id} label={c.carteira.nome}>
+                            {c.ativos.map((x) => (
+                              <option key={x.ativo_id} value={x.ativo_id}>
+                                {x.ticker}
+                              </option>
+                            ))}
+                          </optgroup>
+                        ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="link tirar"
+                      aria-label="Tirar linha"
+                      onClick={() => setLinhas((ls) => (ls ?? []).filter((x) => x.chave !== l.chave))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="peso-valor">
+                    <label className="peso-aporte">
+                      <input
+                        inputMode="decimal"
+                        value={l.peso}
+                        onChange={(e) => mudar(l.chave, { peso: e.target.value })}
+                        aria-label={`Peso de ${a?.ticker ?? 'linha'} no aporte (%)`}
+                      />
+                      %
+                    </label>
+                    <small className="valor-linha">
+                      {reais(v)}
+                      {cotas !== null && ` ≈ ${num(cotas)} cotas`}
+                    </small>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <div className="pe-aporte">
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setLinhas((ls) => [
+                  ...(ls ?? []),
+                  { chave: `n${proxima}`, bolso_id: carteiras[0]?.carteira.bolso_id ?? 0, ativo_id: null, peso: '0' },
+                ])
+                setProxima((n) => n + 1)
+              }}
+            >
+              + outro ativo
+            </button>
+            {linhas.length > 0 && Math.abs(somaPesos - 100) > 0.05 && (
+              <small>
+                Pesos somam {somaPesos.toFixed(1).replace('.', ',')}%: os valores seguem a proporção.
+              </small>
+            )}
+          </div>
+          {linhas.length > 0 && (
+            <div className="depois-aporte">
+              <small>Depois do aporte</small>
+              <ul>
+                {depois.map(({ carteira, peso }) => (
+                  <li key={carteira.bolso_id}>
+                    <span>{carteira.nome}</span>
+                    <span>
+                      {pct(carteira.peso_real ?? 0)} → <strong>{pct(peso)}</strong> <small>meta {pct(carteira.peso_meta)}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+      {semPreco.length > 0 && (
+        <p className="origem">Sem preço: {semPreco.join(', ')}. A sugestão trata esses como zerados.</p>
+      )}
+    </Cartao>
+  )
+}
+
+/**
+ * Gerir carteiras: a principal e a previdência ficam; satélites se criam, renomeiam
+ * e apagam. O peso de cada uma no total das carteiras soma 100%. Apagar manda os
+ * ativos para "Não alocados" (oculta), de onde se movem para outra carteira.
+ */
+type LinhaCarteira = { chave: string; id: number | null; nome: string; tipo: TipoCarteira; peso: string; real: number | null }
+
+function FolhaCarteiras({
+  carteiras,
+  ativosPorCarteira,
+  onAlocar,
+  onFechar,
+  onSalvo,
+}: {
+  carteiras: CarteiraReal[]
+  ativosPorCarteira: Record<number, number>
+  onAlocar: () => void
+  onFechar: () => void
+  onSalvo: (mensagem: string) => void
+}) {
+  const [linhas, setLinhas] = useState<LinhaCarteira[]>(() =>
+    carteiras
+      .filter((c) => c.tipo !== 'nao_alocados')
+      .map((c) => ({
+        chave: `c${c.bolso_id}`,
+        id: c.bolso_id,
+        nome: c.nome,
+        tipo: c.tipo,
+        peso: pctTexto(c.peso_meta),
+        real: c.peso_real,
+      })),
+  )
+  const [apagando, setApagando] = useState<string | null>(null)
+  const [proxima, setProxima] = useState(0)
+  const [focar, setFocar] = useState<string | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const naoAlocados = carteiras.find((c) => c.tipo === 'nao_alocados')
+  const qtdNaoAlocados = naoAlocados ? (ativosPorCarteira[naoAlocados.bolso_id] ?? 0) : 0
+
+  const soma = linhas.reduce((s, l) => s + (paraNumero(l.peso) ?? 0), 0)
+  const mudar = (chave: string, m: Partial<LinhaCarteira>) =>
+    setLinhas((ls) => ls.map((l) => (l.chave === chave ? { ...l, ...m } : l)))
+
+  // Satélites depois da principal, antes da previdência.
+  const ordenadas = [...linhas].sort(
+    (a, b) => ordemTipo(a.tipo) - ordemTipo(b.tipo) || (a.id ?? Infinity) - (b.id ?? Infinity),
+  )
+
+  async function salvar() {
+    setErro(null)
+    if (linhas.some((l) => l.tipo === 'carteira_satelite' && !l.nome.trim())) return setErro('Dê um nome a cada carteira.')
+    const nomes = linhas.map((l) => l.nome.trim().toLowerCase())
+    if (new Set(nomes).size !== nomes.length) return setErro('Duas carteiras com o mesmo nome.')
+    if (Math.abs(soma - 100) > 0.05) return setErro(`As carteiras somam ${soma.toFixed(1).replace('.', ',')}%: precisam somar 100%.`)
+    const { error } = await supabase.rpc('salvar_carteiras', {
+      p_carteiras: linhas.map((l) => ({ id: l.id, nome: l.nome.trim(), peso: (paraNumero(l.peso) ?? 0) / 100 })),
+    })
+    if (error) setErro(error.message.includes('bolso_nome_key') ? 'Já existe um bolso com esse nome.' : 'Não foi possível salvar.')
+    else onSalvo('Carteiras salvas.')
+  }
+
+  async function apagar(l: LinhaCarteira) {
+    if (l.id === null) {
+      setLinhas((ls) => ls.filter((x) => x.chave !== l.chave))
+      setApagando(null)
+      return
+    }
+    const { error } = await supabase.rpc('apagar_carteira', { p_bolso_id: l.id })
+    if (error) setErro('Não foi possível apagar.')
+    else onSalvo(`${l.nome} apagada.`)
+  }
+
+  return (
+    <Folha titulo="Gerir carteiras" onFechar={onFechar}>
+      <p className="origem">
+        Quanto de tudo o que está nas carteiras e na previdência deve ficar em cada uma (somam 100%). A principal e a
+        previdência são fixas; satélites você cria, renomeia e apaga.
+      </p>
+      <ul className="lista-carteiras">
+        {ordenadas.map((l) => (
+          <li key={l.chave} className="cartao-cadastro">
+            <div className="linha-carteira">
+              {l.tipo === 'carteira_satelite' ? (
+                <input
+                  className="campo"
+                  value={l.nome}
+                  placeholder="Nome da carteira"
+                  autoFocus={focar === l.chave}
+                  onChange={(e) => mudar(l.chave, { nome: e.target.value })}
+                  aria-label="Nome da carteira"
+                />
+              ) : (
+                <span className="nome-fixo">
+                  {l.nome}
+                  <small>{l.tipo === 'carteira_principal' ? 'principal' : 'previdência'}</small>
+                </span>
+              )}
+              <label className="peso-carteira">
+                <input
+                  className="campo"
+                  inputMode="decimal"
+                  value={l.peso}
+                  onChange={(e) => mudar(l.chave, { peso: e.target.value })}
+                  aria-label={`Meta de ${l.nome || 'carteira nova'} (%)`}
+                />
+                %
+              </label>
+            </div>
+            <div className="pe-carteira">
+              <small>
+                {l.id === null
+                  ? 'nova'
+                  : `hoje ${pct(l.real ?? 0)} · ${ativosPorCarteira[l.id] ?? 0} ${(ativosPorCarteira[l.id] ?? 0) === 1 ? 'ativo' : 'ativos'}`}
+              </small>
+              {l.tipo === 'carteira_satelite' && apagando !== l.chave && (
+                <button type="button" className="link perigo-link" onClick={() => setApagando(l.chave)}>
+                  Apagar…
+                </button>
+              )}
+            </div>
+            {apagando === l.chave && (
+              <div className="confirmar-apagar">
+                <p>
+                  {l.id === null
+                    ? 'Tirar esta carteira nova?'
+                    : `Apagar ${l.nome}? ${
+                        (ativosPorCarteira[l.id] ?? 0) > 0
+                          ? ativosPorCarteira[l.id] === 1
+                            ? 'O ativo dela vai para Não alocados, com o histórico, e de lá você o move para outra carteira. '
+                            : `Os ${ativosPorCarteira[l.id]} ativos dela vão para Não alocados, com o histórico, e de lá você os move para outra carteira. `
+                          : ''
+                      }A meta dela passa para a principal.`}
+                </p>
+                <div className="botoes-cenario">
+                  <button type="button" className="perigo" onClick={() => apagar(l)}>
+                    {l.id === null ? 'Tirar' : 'Apagar carteira'}
+                  </button>
+                  <button type="button" className="secundario" onClick={() => setApagando(null)}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        className="link adicionar-carteira"
+        onClick={() => {
+          const chave = `n${proxima}`
+          setLinhas((ls) => [...ls, { chave, id: null, nome: '', tipo: 'carteira_satelite', peso: '0', real: null }])
+          setProxima((n) => n + 1)
+          setFocar(chave)
+        }}
+      >
+        + nova carteira satélite
+      </button>
+      {qtdNaoAlocados > 0 && naoAlocados && (
+        <div className="cartao-cadastro nao-alocados">
+          <span>
+            <strong>Não alocados</strong>{' '}
+            <small>
+              {qtdNaoAlocados} {qtdNaoAlocados === 1 ? 'ativo' : 'ativos'} · {reais(naoAlocados.valor_brl)}
+            </small>
+          </span>
+          <button type="button" className="link" onClick={onAlocar}>
+            Mover para carteiras…
+          </button>
+        </div>
+      )}
+      <p className="total-orc">
+        Carteiras <strong>{soma.toFixed(1).replace('.', ',')}%</strong>
+      </p>
+      {erro && <p className="erro">{erro}</p>}
+      <button type="button" className="principal" onClick={salvar}>
+        Salvar carteiras
+      </button>
+    </Folha>
+  )
+}
+
+const ordemTipo = (t: TipoCarteira) =>
+  ({ carteira_principal: 0, carteira_satelite: 1, previdencia: 2, nao_alocados: 3 })[t]
 
 function Folha({ titulo, onFechar, children }: { titulo: string; onFechar: () => void; children: ReactNode }) {
   return (
@@ -535,24 +928,45 @@ function FolhaOperacao({
   )
 }
 
+/**
+ * Blocos e metas de uma carteira: cada bloco com nome e peso na carteira (somam 100%,
+ * ou ficam todos zerados para a carteira não ter meta), cada ativo com o bloco e o
+ * peso dentro dele (o app normaliza no bloco). O mesmo campo do bloco move o ativo
+ * para outra carteira. Em "Não alocados" só se move. Grava tudo de uma vez
+ * (salvar_metas_carteira).
+ */
+type BlocoEditado = { chave: string; id: number | null; nome: string; peso: string }
+type AtivoEditado = { destino: string; peso: string } // destino: chave do bloco, '' (sem bloco) ou 'c<bolso_id>'
+
 function FolhaMetas({
-  titulo,
+  carteira,
   blocos,
   ativos,
+  destinos,
+  onVoltar,
   onFechar,
   onSalvo,
 }: {
-  titulo: string
+  carteira: CarteiraReal
   blocos: Bloco[]
   ativos: Alocacao[]
+  destinos: CarteiraReal[]
+  onVoltar?: () => void
   onFechar: () => void
-  onSalvo: () => void
+  onSalvo: (mensagem: string) => void
 }) {
-  const [pesoBloco, setPesoBloco] = useState<Record<number, string>>(
-    Object.fromEntries(blocos.map((b) => [b.id, String(Math.round(b.peso_meta * 1000) / 10).replace('.', ',')])),
+  const soMover = carteira.tipo === 'nao_alocados'
+  const [editados, setEditados] = useState<BlocoEditado[]>(() =>
+    [...blocos]
+      .sort((a, b) => a.ordem - b.ordem || a.id - b.id)
+      .map((b) => ({ chave: String(b.id), id: b.id, nome: b.nome, peso: pctTexto(b.peso_meta) })),
   )
-  const [pesoAtivo, setPesoAtivo] = useState<Record<number, string>>({})
+  const [porAtivo, setPorAtivo] = useState<Record<number, AtivoEditado>>(() =>
+    Object.fromEntries(ativos.map((a) => [a.ativo_id, { destino: a.bloco_id === null ? '' : String(a.bloco_id), peso: '' }])),
+  )
   const [carregado, setCarregado] = useState(false)
+  const [proxima, setProxima] = useState(0)
+  const [focar, setFocar] = useState<string | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
   useEffect(() => {
@@ -563,14 +977,13 @@ function FolhaMetas({
       .in('id', ativos.map((a) => a.ativo_id))
       .then(({ data }) => {
         if (cancelado) return
-        setPesoAtivo(
-          Object.fromEntries(
-            ((data ?? []) as { id: number; peso_no_bloco: number | null }[]).map((a) => [
-              a.id,
-              String(Math.round((a.peso_no_bloco ?? 0) * 1000) / 10).replace('.', ','),
-            ]),
-          ),
-        )
+        setPorAtivo((p) => {
+          const n = { ...p }
+          for (const a of (data ?? []) as { id: number; peso_no_bloco: number | null }[]) {
+            if (n[a.id]) n[a.id] = { ...n[a.id], peso: pctTexto(a.peso_no_bloco ?? 0) }
+          }
+          return n
+        })
         setCarregado(true)
       })
     return () => {
@@ -578,70 +991,184 @@ function FolhaMetas({
     }
   }, [ativos])
 
-  const totalBlocos = blocos.reduce((s, b) => s + (paraNumero(pesoBloco[b.id] ?? '') ?? 0), 0)
+  const totalBlocos = editados.reduce((s, b) => s + (paraNumero(b.peso) ?? 0), 0)
+  const mudarBloco = (chave: string, m: Partial<BlocoEditado>) =>
+    setEditados((bs) => bs.map((b) => (b.chave === chave ? { ...b, ...m } : b)))
+  const mudarAtivo = (id: number, m: Partial<AtivoEditado>) => setPorAtivo((p) => ({ ...p, [id]: { ...p[id], ...m } }))
+  const ativosEm = (destino: string) => ativos.filter((a) => porAtivo[a.ativo_id]?.destino === destino)
+  const saindo = ativos.filter((a) => porAtivo[a.ativo_id]?.destino.startsWith('c'))
 
   async function salvar() {
     setErro(null)
-    if (Math.abs(totalBlocos - 100) > 0.05) return setErro(`Os blocos somam ${totalBlocos.toFixed(1)}%: precisam somar 100%.`)
-    for (const b of blocos) {
-      const { error } = await supabase
-        .from('bloco')
-        .update({ peso_meta: (paraNumero(pesoBloco[b.id] ?? '') ?? 0) / 100 })
-        .eq('id', b.id)
-      if (error) return setErro('Não foi possível salvar.')
-    }
-    for (const a of ativos) {
-      const { error } = await supabase
-        .from('ativo')
-        .update({ peso_no_bloco: (paraNumero(pesoAtivo[a.ativo_id] ?? '') ?? 0) / 100 })
-        .eq('id', a.ativo_id)
-      if (error) return setErro('Não foi possível salvar.')
-    }
-    onSalvo()
+    if (editados.some((b) => !b.nome.trim())) return setErro('Dê um nome a cada bloco.')
+    const nomes = editados.map((b) => b.nome.trim().toLowerCase())
+    if (new Set(nomes).size !== nomes.length) return setErro('Dois blocos com o mesmo nome.')
+    if (totalBlocos > 0 && Math.abs(totalBlocos - 100) > 0.05)
+      return setErro(`Os blocos somam ${totalBlocos.toFixed(1).replace('.', ',')}%: precisam somar 100% (ou ficar todos em zero).`)
+    const { error } = await supabase.rpc('salvar_metas_carteira', {
+      p_bolso_id: carteira.bolso_id,
+      p_blocos: editados.map((b) => ({ id: b.id, chave: b.chave, nome: b.nome.trim(), peso: (paraNumero(b.peso) ?? 0) / 100 })),
+      p_ativos: ativos.map((a) => {
+        const e = porAtivo[a.ativo_id]
+        const fora = e.destino.startsWith('c')
+        return {
+          ativo_id: a.ativo_id,
+          bloco: fora || e.destino === '' ? null : e.destino,
+          peso: (paraNumero(e.peso) ?? 0) / 100,
+          bolso_id: fora ? Number(e.destino.slice(1)) : carteira.bolso_id,
+        }
+      }),
+    })
+    if (error) setErro('Não foi possível salvar.')
+    else onSalvo(soMover ? 'Ativos movidos.' : 'Metas salvas.')
   }
 
-  return (
-    <Folha titulo={titulo} onFechar={onFechar}>
-      <p className="origem">
-        Peso de cada bloco na carteira (somam 100%) e de cada ativo dentro do bloco (o app normaliza dentro do bloco).
-      </p>
-      {blocos.map((b) => (
-        <div key={b.id} className="cartao-cadastro">
-          <label className="campo-rotulado">
-            {b.nome} (% da carteira)
+  function linhaAtivo(a: Alocacao) {
+    const e = porAtivo[a.ativo_id]
+    const fora = e.destino.startsWith('c')
+    return (
+      <li key={a.ativo_id} className="linha-ativo-meta">
+        <span className="nome">
+          {a.ticker}
+          <small>{a.quantidade === 0 ? 'sem posição' : a.valor_brl === null ? 'sem preço' : reais(a.valor_brl)}</small>
+        </span>
+        <select
+          value={e.destino}
+          onChange={(ev) => mudarAtivo(a.ativo_id, { destino: ev.target.value })}
+          aria-label={`Bloco de ${a.ticker}`}
+        >
+          {!soMover && (
+            <optgroup label="Bloco">
+              {editados.map((b) => (
+                <option key={b.chave} value={b.chave}>
+                  {b.nome.trim() || 'Bloco sem nome'}
+                </option>
+              ))}
+              <option value="">Sem bloco</option>
+            </optgroup>
+          )}
+          {soMover && <option value="">Fica aqui</option>}
+          <optgroup label="Mover para">
+            {destinos
+              .filter((d) => d.tipo === 'carteira_principal' || d.tipo === 'carteira_satelite')
+              .map((d) => (
+                <option key={d.bolso_id} value={`c${d.bolso_id}`}>
+                  {d.nome}
+                </option>
+              ))}
+          </optgroup>
+        </select>
+        {!soMover && !fora && e.destino !== '' && (
+          <label className="peso-ativo">
             <input
               className="campo"
               inputMode="decimal"
-              value={pesoBloco[b.id] ?? ''}
-              onChange={(e) => setPesoBloco((p) => ({ ...p, [b.id]: e.target.value }))}
+              value={carregado ? e.peso : ''}
+              onChange={(ev) => mudarAtivo(a.ativo_id, { peso: ev.target.value })}
+              aria-label={`Peso de ${a.ticker} no bloco (%)`}
             />
+            %
           </label>
-          {carregado && (
-            <ul className="detalhe-orc">
-              {ativos
-                .filter((a) => a.bloco_id === b.id)
-                .map((a) => (
-                  <li key={a.ativo_id}>
-                    <span className="nome">{a.ticker}</span>
-                    <input
-                      className="campo"
-                      inputMode="decimal"
-                      value={pesoAtivo[a.ativo_id] ?? ''}
-                      onChange={(e) => setPesoAtivo((p) => ({ ...p, [a.ativo_id]: e.target.value }))}
-                      aria-label={`Peso de ${a.ticker} no bloco`}
-                    />
-                  </li>
-                ))}
-            </ul>
-          )}
-        </div>
-      ))}
-      <p className="total-orc">
-        Blocos <strong>{totalBlocos.toFixed(1).replace('.', ',')}%</strong>
+        )}
+      </li>
+    )
+  }
+
+  return (
+    <Folha titulo={soMover ? 'Não alocados' : `Metas: ${carteira.nome}`} onFechar={onFechar}>
+      {onVoltar && (
+        <button type="button" className="link voltar-folha" onClick={onVoltar}>
+          ‹ Gerir carteiras
+        </button>
+      )}
+      <p className="origem">
+        {soMover
+          ? 'Ativos de carteiras apagadas. Escolha para onde vai cada um; o histórico vai junto.'
+          : 'Peso de cada bloco na carteira (somam 100%) e de cada ativo dentro do bloco (o app normaliza no bloco). No campo do bloco, um ativo também pode ir para outra carteira.'}
       </p>
+      {!soMover &&
+        editados.map((b) => (
+          <div key={b.chave} className="cartao-cadastro bloco-meta">
+            <div className="cabecalho-bloco">
+              <input
+                className="campo"
+                value={b.nome}
+                placeholder="Nome do bloco"
+                autoFocus={focar === b.chave}
+                onChange={(e) => mudarBloco(b.chave, { nome: e.target.value })}
+                aria-label="Nome do bloco"
+              />
+              <label className="peso-carteira">
+                <input
+                  className="campo"
+                  inputMode="decimal"
+                  value={b.peso}
+                  onChange={(e) => mudarBloco(b.chave, { peso: e.target.value })}
+                  aria-label={`Peso de ${b.nome || 'bloco novo'} na carteira (%)`}
+                />
+                %
+              </label>
+              <button
+                type="button"
+                className="link tirar"
+                aria-label={`Apagar o bloco ${b.nome}`}
+                title="Apagar o bloco (os ativos ficam sem bloco)"
+                onClick={() => {
+                  setEditados((bs) => bs.filter((x) => x.chave !== b.chave))
+                  setPorAtivo((p) =>
+                    Object.fromEntries(
+                      Object.entries(p).map(([id, e]) => [id, e.destino === b.chave ? { ...e, destino: '' } : e]),
+                    ),
+                  )
+                }}
+              >
+                ×
+              </button>
+            </div>
+            <ul className="ativos-bloco">
+              {ativosEm(b.chave).map(linhaAtivo)}
+              {ativosEm(b.chave).length === 0 && <li className="origem">Nenhum ativo: escolha o bloco no campo de um ativo.</li>}
+            </ul>
+          </div>
+        ))}
+      {!soMover && (
+        <button
+          type="button"
+          className="link adicionar-carteira"
+          onClick={() => {
+            const chave = `n${proxima}`
+            setEditados((bs) => [...bs, { chave, id: null, nome: '', peso: '0' }])
+            setProxima((n) => n + 1)
+            setFocar(chave)
+          }}
+        >
+          + novo bloco
+        </button>
+      )}
+      {ativosEm('').length > 0 && (
+        <div className="cartao-cadastro bloco-meta">
+          <div className="cabecalho-bloco">
+            <strong>{soMover ? 'Ficam aqui' : 'Sem bloco'}</strong>
+          </div>
+          <ul className="ativos-bloco">{ativosEm('').map(linhaAtivo)}</ul>
+        </div>
+      )}
+      {saindo.length > 0 && (
+        <div className="cartao-cadastro bloco-meta">
+          <div className="cabecalho-bloco">
+            <strong>Vão para outra carteira</strong>
+          </div>
+          <ul className="ativos-bloco">{saindo.map(linhaAtivo)}</ul>
+        </div>
+      )}
+      {!soMover && (
+        <p className="total-orc">
+          Blocos <strong>{totalBlocos.toFixed(1).replace('.', ',')}%</strong>
+        </p>
+      )}
       {erro && <p className="erro">{erro}</p>}
       <button type="button" className="principal" onClick={salvar}>
-        Salvar metas
+        {soMover ? 'Mover' : 'Salvar metas'}
       </button>
     </Folha>
   )
@@ -654,25 +1181,37 @@ function alternar(conjunto: Set<string>, chave: string) {
   return n
 }
 
-/** Ativos agrupados por bloco, com o peso real e a meta de cada bloco. */
+/**
+ * Ativos agrupados por bloco, com o peso real e a meta de cada bloco. Com metas, na
+ * ordem dos blocos; sem metas, do maior para o menor. "Sem bloco" por último.
+ */
 function agruparBlocos(alocacao: Alocacao[]): GrupoMeta[] {
-  const grupos: GrupoMeta[] = []
+  const grupos: (GrupoMeta & { ordem: number })[] = []
   for (const a of alocacao) {
-    const nome = a.bloco ?? 'Sem bloco'
-    let g = grupos.find((x) => x.nome === nome)
-    if (!g) grupos.push((g = { nome, real: 0, meta: 0, valor: 0, ativos: [] }))
+    const chave = a.bloco_id === null ? 'sem-bloco' : `b${a.bloco_id}`
+    let g = grupos.find((x) => x.chave === chave)
+    if (!g) {
+      g = { chave, nome: a.bloco ?? 'Sem bloco', real: 0, meta: 0, valor: 0, itens: [], ordem: a.bloco_ordem ?? Infinity }
+      grupos.push(g)
+    }
     g.real += a.peso_real ?? 0
     g.meta += a.peso_meta
     g.valor += a.valor_brl ?? 0
-    g.ativos.push(a)
+    g.itens.push({ chave: `a${a.ativo_id}`, nome: a.ticker, real: a.peso_real ?? 0, meta: a.peso_meta, valor: a.valor_brl })
   }
-  for (const g of grupos) g.ativos.sort((x, y) => (y.valor_brl ?? 0) - (x.valor_brl ?? 0))
-  return grupos
+  for (const g of grupos) g.itens.sort((x, y) => (y.valor ?? 0) - (x.valor ?? 0))
+  const comMeta = grupos.some((g) => g.meta > 0)
+  return grupos.sort(
+    (x, y) =>
+      Number(x.chave === 'sem-bloco') - Number(y.chave === 'sem-bloco') ||
+      (comMeta ? x.ordem - y.ordem : y.valor - x.valor),
+  )
 }
 
 /**
- * Cartão de meta × real de uma carteira: uma linha por bloco (abre nos ativos) e um
- * botão para abrir ou fechar todos. Sem metas definidas, mostra só o peso real.
+ * Cartão de meta × real: uma linha por grupo (bloco ou carteira) que abre nos itens
+ * (ativos ou blocos), e um botão para abrir ou fechar todos. Sem metas definidas,
+ * mostra só o peso real.
  */
 function MetaReal({
   titulo,
@@ -680,87 +1219,100 @@ function MetaReal({
   blocos,
   classe,
   rodape,
+  vazio,
+  rotuloItens = 'ativos',
   onEditarMetas,
+  rotuloEditar = 'Editar metas',
 }: {
   titulo: string
   total: number
   blocos: GrupoMeta[]
   classe?: string
   rodape?: ReactNode
+  vazio?: string
+  rotuloItens?: string
   onEditarMetas?: () => void
+  rotuloEditar?: string
 }) {
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set())
   const comMeta = blocos.some((b) => b.meta > 0)
-  const todosAbertos = blocos.length > 0 && blocos.every((b) => abertos.has(b.nome))
+  const todosAbertos = blocos.length > 0 && blocos.every((b) => abertos.has(b.chave))
 
   return (
     <Cartao titulo={titulo} extra={reais(total)} classe={classe}>
-      <div className="legenda-meta">
-        <span className="chave-real" aria-hidden="true" /> real
-        {comMeta && (
-          <>
-            <span className="chave-meta" aria-hidden="true" /> meta
-          </>
-        )}
-        <button
-          type="button"
-          className="link abrir-todos"
-          aria-pressed={todosAbertos}
-          onClick={() => setAbertos(todosAbertos ? new Set() : new Set(blocos.map((b) => b.nome)))}
-        >
-          {todosAbertos ? 'Fechar todos' : 'Abrir todos os ativos'}
-        </button>
-      </div>
-      {!comMeta && <p className="origem">Sem metas ainda: defina o peso de cada bloco em "Editar metas".</p>}
-      <ul className="lista-meta">
-        {blocos.map((b) => {
-          const aberto = abertos.has(b.nome)
-          return (
-            <li key={b.nome}>
-              <button
-                type="button"
-                className="linha-meta bloco"
-                aria-expanded={aberto}
-                onClick={() => setAbertos((x) => alternar(x, b.nome))}
-              >
-                <span className="nome">
-                  <span className="seta" aria-hidden="true">
-                    {aberto ? '▾' : '▸'}
-                  </span>
-                  {b.nome}
-                  {!comMeta && <small>{b.ativos.length}</small>}
-                </span>
-                <BarraMeta real={b.real} meta={comMeta ? b.meta : 0} />
-                <span className="pcts">
-                  <strong>{pct(b.real)}</strong> {comMeta && <small>meta {pct(b.meta)}</small>}
-                </span>
-                {comMeta ? <Diferenca d={b.real - b.meta} /> : <span className="dif na-meta" />}
-                <span className="valor">{reais(b.valor)}</span>
-              </button>
-              {aberto && (
-                <ul className="ativos-meta">
-                  {b.ativos.map((a) => (
-                    <li key={a.ativo_id} className="linha-meta">
-                      <span className="nome">{a.ticker}</span>
-                      <BarraMeta real={a.peso_real ?? 0} meta={comMeta ? a.peso_meta : 0} />
-                      <span className="pcts">
-                        <strong>{pct(a.peso_real)}</strong> {comMeta && <small>meta {pct(a.peso_meta)}</small>}
+      {vazio ? (
+        <p className="origem">{vazio}</p>
+      ) : (
+        <>
+          <div className="legenda-meta">
+            <span className="chave-real" aria-hidden="true" /> real
+            {comMeta && (
+              <>
+                <span className="chave-meta" aria-hidden="true" /> meta
+              </>
+            )}
+            <button
+              type="button"
+              className="link abrir-todos"
+              aria-pressed={todosAbertos}
+              onClick={() => setAbertos(todosAbertos ? new Set() : new Set(blocos.map((b) => b.chave)))}
+            >
+              {todosAbertos ? 'Fechar todos' : `Abrir todos os ${rotuloItens}`}
+            </button>
+          </div>
+          {!comMeta && <p className="origem">Sem metas ainda: defina em "{rotuloEditar}".</p>}
+          <ul className="lista-meta">
+            {blocos.map((b) => {
+              const aberto = abertos.has(b.chave)
+              const itensComMeta = b.meta > 0 && b.itens.some((i) => i.meta > 0)
+              return (
+                <li key={b.chave}>
+                  <button
+                    type="button"
+                    className="linha-meta bloco"
+                    aria-expanded={aberto}
+                    onClick={() => setAbertos((x) => alternar(x, b.chave))}
+                  >
+                    <span className="nome">
+                      <span className="seta" aria-hidden="true">
+                        {aberto ? '▾' : '▸'}
                       </span>
-                      {comMeta ? <Diferenca d={(a.peso_real ?? 0) - a.peso_meta} /> : <span className="dif na-meta" />}
-                      <span className="valor">{a.valor_brl === null ? 'sem preço' : reais(a.valor_brl)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                      {b.nome}
+                      {!comMeta && <small>{b.itens.length}</small>}
+                    </span>
+                    <BarraMeta real={b.real} meta={comMeta ? b.meta : 0} />
+                    <span className="pcts">
+                      <strong>{pct(b.real)}</strong> {comMeta && <small>meta {pct(b.meta)}</small>}
+                    </span>
+                    {comMeta ? <Diferenca d={b.real - b.meta} /> : <span className="dif na-meta" />}
+                    <span className="valor">{reais(b.valor)}</span>
+                  </button>
+                  {aberto && (
+                    <ul className="ativos-meta">
+                      {b.itens.map((a) => (
+                        <li key={a.chave} className="linha-meta">
+                          <span className="nome">{a.nome}</span>
+                          <BarraMeta real={a.real} meta={itensComMeta ? a.meta : 0} />
+                          <span className="pcts">
+                            <strong>{pct(a.real)}</strong> {itensComMeta && <small>meta {pct(a.meta)}</small>}
+                          </span>
+                          {itensComMeta ? <Diferenca d={a.real - a.meta} /> : <span className="dif na-meta" />}
+                          <span className="valor">{a.valor === null ? 'sem preço' : reais(a.valor)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
       <div className="pe-meta">
         {rodape}
         {onEditarMetas && (
           <button type="button" className="link editar-metas" onClick={onEditarMetas}>
-            Editar metas
+            {rotuloEditar}
           </button>
         )}
       </div>

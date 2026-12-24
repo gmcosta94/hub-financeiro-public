@@ -163,7 +163,7 @@ select (select id from cenario where nome = 'Ideal'), o.categoria_id, o.item_id,
 -- Pesos de cada ativo dentro do bloco (os pesos dos blocos vêm da migration).
 insert into ativo (ticker, nome, grupo, moeda, bolso_id, bloco_id, peso_no_bloco)
 select a.ticker, a.nome, a.grupo, a.moeda, pg_temp.bolso(a.bolso),
-       (select id from bloco where nome = a.bloco and bolso_id is null), a.peso
+       (select id from bloco where nome = a.bloco and bolso_id = pg_temp.bolso('Carteira Principal')), a.peso
   from (values
     ('Tesouro Selic 2029',  'Tesouro Selic 2029',          'Tesouro Direto', 'BRL', 'Carteira Principal', 'RF Brasil',        0.40),
     ('Tesouro IPCA+ 2032',  'Tesouro IPCA+ 2032',          'Tesouro Direto', 'BRL', 'Carteira Principal', 'RF Brasil',        0.60),

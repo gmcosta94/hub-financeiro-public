@@ -104,7 +104,7 @@ A rentabilidade real realizada (12, 24, 36 meses e desde o início) aparece ao l
 
 Primeira entrega da fase 4 (migration `20261113000007`, 13/11/2026):
 
-**`bloco`** — RF Brasil, RV Brasil, RF EUA, RV EUA, Reserva de valor. `classe`, `regiao`, `peso_meta` (peso do bloco na carteira; na principal nasce com x = 35% do briefing), `ordem`, `bolso_id` (nulo = carteira principal; preenchido = outra carteira, hoje a satélite, migration `20261118000002`). Na satélite, `blocos_por_grupo(bolso)` cria um bloco por grupo do MyProfit (meta zero até definir) e põe nele os ativos sem bloco; a carga da carteira chama de novo no fim. Nome único por carteira.
+**`bloco`** — RF Brasil, RV Brasil, RF EUA, RV EUA, Reserva de valor. `classe`, `regiao`, `peso_meta` (peso do bloco na carteira; na principal nasce com x = 35% do briefing), `ordem`, `bolso_id` (a carteira do bloco; até a migration `20261223000001`, nulo = principal). Na satélite, `blocos_por_grupo(bolso)` cria um bloco por grupo do MyProfit (meta zero até definir) e põe nele os ativos sem bloco; a carga da carteira chama de novo no fim. Nome único por carteira.
 
 **Previdência** — bolso à parte (`tipo = previdencia`), fora da carteira principal e da satélite, contando na poupança. Fundos do MyProfit vão para ele; a posição é "1 posição" com o saldo como preço, porque cotas mudam numa portabilidade.
 
@@ -117,6 +117,13 @@ Primeira entrega da fase 4 (migration `20261113000007`, 13/11/2026):
 **`cambio`** — `data`, `usd_brl`, `fonte`. O app busca o dólar do Banco Central (SGS 1, `gravar_cambio`); câmbio digitado não é sobrescrito.
 
 Funções: `posicao_carteira` (quantidade, custo, proventos, preço, valor), `alocacao_carteira` (peso real × meta), `sugestao_aporte` (cada ativo recebe na proporção do que falta para a meta depois do aporte; nada é vendido).
+
+**Gerir carteiras (migration `20261223000001`):** a principal é fixa; satélites se criam, renomeiam e apagam na tela ("Gerir carteiras", no cartão "Carteiras · meta × real"). `bolso.peso_meta` é o peso-alvo de cada carteira e da previdência no total delas (a reserva fica fora; somam 100%; nasce com tudo na principal). Todo `bloco` agora tem `bolso_id` (os da principal deixaram de ser nulos) e cada carteira tem os próprios blocos, com nome único dentro dela.
+- `distribuicao_carteiras()`: valor, peso real e meta de cada carteira (principal, satélites, previdência e não alocados).
+- `sugestao_aporte_carteiras(valor)`: quanto vai para cada carteira (na proporção do que falta para a meta depois do aporte) e o ativo sugerido nela — o mais abaixo da meta (`sugestao_aporte`) ou, numa carteira sem metas, o único ativo dela. A tela deixa trocar o ativo, mudar o peso, tirar e pôr linhas; o valor de cada linha é o aporte × peso ÷ soma dos pesos.
+- `salvar_carteiras(json)`: cria (satélite nova entra nos objetivos que contam a principal), renomeia e repesa, conferindo os 100%.
+- `salvar_metas_carteira(bolso, blocos, ativos)`: grava de uma vez os blocos de uma carteira (novos, renomeados, apagados — os ativos deles ficam sem bloco), os pesos, o bloco de cada ativo e, se for o caso, a mudança de carteira (`mover_ativo`, que leva junto o histórico do ticker).
+- `apagar_carteira(bolso)`: só satélite. Ativos, histórico, aportes, orçamento, fotos do patrimônio e objetivos passam para **Não alocados** (`tipo = nao_alocados`, oculto, sem meta); os blocos dela somem; o peso-alvo dela vai para a principal. Em "Gerir carteiras", "Não alocados" aparece só com ativos dentro, para movê-los. O novo lançamento não oferece esse bolso; Resultados e rentabilidade só o mostram com movimento.
 
 Segunda entrega (migration `20261114000001`): **`historico_investimento`** (negociações e proventos do MyProfit antes da posição de partida, em reais; dólar do Banco Central de cada data) e rentabilidade pela taxa interna de retorno: `fluxos_investimento` (compra = dinheiro posto; venda e provento = dinheiro tirado; o valor de hoje fecha), `taxa_interna`, `rentabilidade_investimentos` (nominal e real, pelo IPCA de `indice`). Janelas de 12, 24 e 36 meses ficam para quando houver preços históricos. Metas sem histórico por enquanto (sem `vigente_desde`).
 

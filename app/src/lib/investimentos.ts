@@ -44,7 +44,7 @@ export type DadosRentabilidade = {
 export type SituacaoReserva = Projeto & { bolso_id: number }
 export type DadosReserva = { reserva: SituacaoReserva | null; bolsoId: number | null }
 
-const TIPOS = ['carteira_principal', 'carteira_satelite', 'previdencia']
+const TIPOS = ['carteira_principal', 'carteira_satelite', 'previdencia', 'nao_alocados']
 
 /** Rentabilidade e objetivos; atualiza o IPCA (só quem edita) e recarrega quando muda. */
 export function useRentabilidade(versao: number, podeEditar: boolean) {
@@ -70,8 +70,10 @@ export function useRentabilidade(versao: number, podeEditar: boolean) {
       .in('tipo', TIPOS)
       .order('id')
       .then(async ({ data }) => {
-        // Principal, satélite e previdência, nessa ordem.
-        const bolsos = ((data ?? []) as BolsoInvest[]).sort((x, y) => TIPOS.indexOf(x.tipo) - TIPOS.indexOf(y.tipo))
+        // Principal, satélites, previdência e não alocados, nessa ordem.
+        const bolsos = ((data ?? []) as BolsoInvest[]).sort(
+          (x, y) => TIPOS.indexOf(x.tipo) - TIPOS.indexOf(y.tipo) || x.id - y.id,
+        )
         const respostas = await Promise.all([
           ...bolsos.map((b) => supabase.rpc('rentabilidade_investimentos', { p_bolsos: [b.id] })),
           supabase.rpc('rentabilidade_investimentos', { p_bolsos: bolsos.map((b) => b.id) }),
@@ -81,7 +83,10 @@ export function useRentabilidade(versao: number, podeEditar: boolean) {
         const primeira = (r: { data: unknown }) => ((r.data ?? []) as Rent[])[0]
         setDados({
           linhas: [
-            ...bolsos.map((b, i) => ({ nome: b.nome, bolso: b, r: primeira(respostas[i]) })),
+            // Não alocados só aparece com algo dentro (vem de carteira apagada).
+            ...bolsos
+              .map((b, i) => ({ nome: b.nome, bolso: b, r: primeira(respostas[i]) }))
+              .filter((l) => l.bolso.tipo !== 'nao_alocados' || (l.r?.aportado ?? 0) !== 0 || (l.r?.valor_atual ?? 0) !== 0),
             { nome: 'Todos os investimentos', bolso: null, r: primeira(respostas[bolsos.length]) },
           ],
           objetivos: (respostas[bolsos.length + 1].data ?? []) as Objetivo[],
