@@ -37,22 +37,15 @@ O app guarda os próprios arquivos no aparelho (PWA), então uma aba aberta cont
 - **Quando troca:** recarrega sozinho na versão nova, mas só quando nada está sendo editado (nenhuma folha aberta e nenhum campo em foco). Enquanto houver, espera.
 - **Configuração:** o service worker está em `registerType: 'prompt'`. Quem decide a hora da troca é o app, não o `autoUpdate`, que recarregaria no meio de um lançamento.
 
-## Cores (18/11/2026)
+## Cores
 
-**Superfícies:** fundo "gelo" (`#f1f3f5`, cinza bem claro e levemente frio); cartões, folhas e menu lateral em branco.
+Desde 29/12/2026 valem as cores da identidade Galeão, "Tinta e latão": uma cor só para agir,
+latão no número em destaque e cores de conteúdo por grupo do orçamento. Detalhes e regras em
+[`07-identidade-visual.md`](07-identidade-visual.md).
 
-**Cor de destaque por área do app, pelo horizonte de tempo do dinheiro:**
-
-| Área | Telas | Cor (claro / escuro) |
-|---|---|---|
-| Visão geral | Painéis e Cadastros | grafite `#3b4a5c` / `#b6c2d1` |
-| Dia a dia | Lançamentos, Orçamento e Resultados | verde-água `#0f766e` / `#5cc2b1` |
-| Curto e médio prazo | Projetos | azul-marinho `#004376` / `#7db4e3` |
-| Longo prazo | Carteira | índigo `#4b52b8` / `#a3aaf0` |
-
-- **No CSS:** as cores ficam em `--area-*`, e a classe `area-*` (aplicada na aba e no conteúdo) troca `--destaque`. Tudo que já usava `--destaque` (botões, abas, fichas, barras) muda sozinho.
-- **Contraste:** todas passam AA com texto branco, no claro, e com o fundo, no escuro.
-- **Cores de estado (`--receita`, `--alerta`) e dos gráficos (`--serie-*`):** continuam separadas da cor da área.
+A versão de 18/11/2026 dava uma cor de destaque para cada área do app (grafite, verde-água,
+azul-marinho, índigo). As classes `area-*` e os tokens `--area-*` continuam no CSS, mas todos
+apontam para `--agir`.
 
 ## Alternativas descartadas
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { SimboloGaleao } from '../Marca'
 import { supabase } from '../lib/supabase'
 
 export function Login() {
@@ -19,7 +20,10 @@ export function Login() {
 
   return (
     <main className="login">
-      <h1>Hub Financeiro</h1>
+      <h1 className="marca-login">
+        <SimboloGaleao />
+        galeão
+      </h1>
       <form onSubmit={entrar}>
         <label>
           E-mail

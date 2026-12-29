@@ -1,24 +1,36 @@
 :root {
-  /* Superfícies: fundo "gelo" (cinza bem claro, levemente frio), cartões e menu brancos. */
-  --fundo: #f1f3f5;
+  /* Galeão, visual "Tinta e latão" (docs/09-identidade-visual.md).
+     Superfícies: chão cinza-esverdeado, cartões brancos, tinta azul-escura. */
+  --fundo: #f2f4f2;
   --cartao: #ffffff;
-  --texto: #1a1d21;
-  --suave: #5f6670;
-  --linha: #e2e5e9;
-  --receita: #1f7a4d;
-  --alerta: #b3401f;
-  --pendente: #fff6df;
+  --texto: #172230;
+  --suave: #5b6672;
+  --linha: #e1e5e3;
+  --receita: #2d7552;
+  --alerta: #a8403a;
+  --pendente: #f7efdd;
   --sobre-destaque: #ffffff;
 
-  /* Cor de cada área do app: o horizonte de tempo do dinheiro.
-     Visão geral em grafite; o dia a dia (lançamentos, orçamento, resultados) em verde-água;
-     projetos (curto e médio prazo) em azul-marinho; carteira (longo prazo) em índigo.
-     Todas com contraste AA para texto branco. Cada tela usa a sua em --destaque. */
-  --area-geral: #3b4a5c;
-  --area-dia: #0f766e;
-  --area-projetos: #004376;
-  --area-carteira: #4b52b8;
-  --destaque: var(--area-dia);
+  /* Uma cor só para agir (azul-cofre) e o latão para o número que importa.
+     As antigas cores por área apontam todas para a de agir: o menu não tem mais
+     uma cor por aba. */
+  --agir: #24456e;
+  --latao: #b98b2f;
+  --latao-fundo: #f7efdd;
+  --latao-texto: #5e4512;
+  --latao-numero: #7a5a17;
+  --area-geral: var(--agir);
+  --area-dia: var(--agir);
+  --area-projetos: var(--agir);
+  --area-carteira: var(--agir);
+  --destaque: var(--agir);
+
+  /* Cor de cada grupo do orçamento: ponto, barra e gráfico, nunca botão. */
+  --grupo-ganhos: #2c8384;
+  --grupo-poupanca: #3f6fa6;
+  --grupo-metas: #7459ad;
+  --grupo-custo: #c0693b;
+  --grupo-fora: #97557f;
 
   /* gráficos (paleta validada para daltonismo contra --cartao) */
   --serie-1: #2a78d6;
@@ -28,27 +40,35 @@
   --grade: #eceef1;
   --eixo: #c3c8cf;
   --mudo: #8a9099;
+  --titulo: 'Space Grotesk', 'Inter Variable', system-ui, sans-serif;
   color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
   line-height: 1.4;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fundo: #121416;
-    --cartao: #1c1f23;
-    --texto: #eef0f2;
-    --suave: #9aa1a9;
-    --linha: #2e3338;
-    --receita: #6fcf97;
-    --alerta: #f08a6b;
-    --pendente: #3a3220;
-    --sobre-destaque: #121416;
-    --area-geral: #b6c2d1;
-    --area-dia: #5cc2b1;
-    --area-projetos: #7db4e3;
-    --area-carteira: #a3aaf0;
+    --fundo: #11171d;
+    --cartao: #1a222b;
+    --texto: #e6eaee;
+    --suave: #a0aab4;
+    --linha: #2a333d;
+    --receita: #7ccb9e;
+    --alerta: #f0937f;
+    --pendente: #3a3020;
+    --sobre-destaque: #11171d;
+    --agir: #93b4de;
+    --latao: #e3be6e;
+    --latao-fundo: #2e2717;
+    --latao-texto: #ecd29c;
+    --latao-numero: #e3be6e;
+    --grupo-ganhos: #4fb3b3;
+    --grupo-poupanca: #6f9bd1;
+    --grupo-metas: #a08bd6;
+    --grupo-custo: #e08f5f;
+    --grupo-fora: #c682ad;
     --serie-1: #3987e5;
     --serie-2: #d95926;
     --serie-3: #199e70;
@@ -100,6 +120,19 @@ h2 {
   font-weight: 600;
 }
 
+h1,
+.heroi strong,
+.campo-valor input,
+.objetivo-topo strong {
+  font-family: var(--titulo);
+  letter-spacing: -0.02em;
+}
+
+/* O número que importa na tela, em latão (um por tela). */
+.heroi strong {
+  color: var(--latao-numero);
+}
+
 button,
 input,
 select {
@@ -132,7 +165,19 @@ button {
 }
 
 .login h1 {
-  font-size: 1.6rem;
+  font-size: 2.4rem;
+}
+
+.marca-login {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 700;
+}
+
+.marca-login svg {
+  width: 52px;
+  height: 52px;
 }
 
 .login form {
@@ -206,7 +251,7 @@ button {
 .resumo div {
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 10px 12px;
   display: flex;
   flex-direction: column;
@@ -291,7 +336,7 @@ select.campo,
   overflow-y: auto;
   padding: 6px 0;
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--cartao);
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
 }
@@ -450,8 +495,6 @@ select.campo,
   color: var(--suave);
   font-size: 0.72rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .filtro-opcao span {
@@ -475,8 +518,6 @@ select.campo,
 .dia h2 {
   font-size: 0.8rem;
   color: var(--suave);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 20px 4px 6px;
 }
 
@@ -486,7 +527,7 @@ select.campo,
   padding: 0;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -729,7 +770,7 @@ li.inativo {
   padding: 0;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .distribuicao li {
@@ -752,8 +793,6 @@ li.inativo {
   color: var(--suave);
   font-size: 0.7rem;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 
 .distribuicao li.grupo-bolso:first-child {
@@ -955,7 +994,7 @@ li.inativo {
   padding: 4px;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 /* Abas que não cabem lado a lado no celular: rolam de lado. */
@@ -1078,7 +1117,7 @@ select.campo,
 .principal {
   padding: 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--destaque);
   color: var(--sobre-destaque);
   font-weight: 600;
@@ -1111,7 +1150,7 @@ select:focus-visible {
   display: flex;
   justify-content: space-between;
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--pendente);
   font-weight: 600;
 }
@@ -1216,7 +1255,7 @@ select:focus-visible {
   padding: 0;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -1233,15 +1272,13 @@ select:focus-visible {
 .bloco-cadastro h2 {
   font-size: 0.8rem;
   color: var(--suave);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 12px 4px 0;
 }
 
 .cartao-cadastro {
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 10px 12px;
 }
 
@@ -1301,8 +1338,9 @@ select:focus-visible {
   padding: 12px 16px 0;
 }
 
-/* Nome do app e Cadastros na navegação: só na coluna lateral do computador. */
-.navegacao .marca {
+/* Nome do app, ícones das abas e Cadastros na navegação: só na coluna lateral do computador. */
+.navegacao .marca,
+.navegacao .icone {
   display: none;
 }
 
@@ -1335,7 +1373,7 @@ select:focus-visible {
   padding: 10px 12px;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .resumo-orc span,
@@ -1368,8 +1406,6 @@ select:focus-visible {
   margin: 20px 4px 6px;
   font-size: 0.8rem;
   color: var(--suave);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .bloco-orc h2 span + span {
@@ -1385,7 +1421,7 @@ select:focus-visible {
   padding: 0;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   overflow: hidden;
 }
 
@@ -1659,7 +1695,7 @@ input.valor-item:focus {
   padding: 12px;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -1756,8 +1792,6 @@ input.valor-item:focus {
   margin: 0 4px 6px;
   font-size: 0.8rem;
   color: var(--suave);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .painel > h2 span + span {
@@ -1775,7 +1809,7 @@ input.valor-item:focus {
   padding: 12px;
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   min-width: 0;
 }
 
@@ -2169,10 +2203,11 @@ button.link {
 .barra-segmentada .s4 { background: var(--serie-4); color: #0b0b0b; }
 
 /* Cores das áreas do app (composição do patrimônio nos Painéis). */
-.cor-carteira { background: var(--area-carteira); }
-.cor-reserva { background: color-mix(in srgb, var(--area-carteira) 55%, var(--cartao)); }
-.cor-projetos { background: var(--area-projetos); }
-.cor-geral { background: var(--area-geral); }
+/* Composição do patrimônio: cores de conteúdo (grupos), não a cor de agir. */
+.cor-carteira { background: var(--grupo-poupanca); }
+.cor-reserva { background: color-mix(in srgb, var(--grupo-poupanca) 50%, var(--cartao)); }
+.cor-projetos { background: var(--grupo-metas); }
+.cor-geral { background: var(--suave); }
 
 .barra-segmentada .cor-carteira,
 .barra-segmentada .cor-projetos,
@@ -2496,7 +2531,7 @@ button.link {
 .secundario {
   padding: 14px;
   border: 1px solid var(--destaque);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--cartao);
   color: var(--destaque);
   font-weight: 600;
@@ -2531,8 +2566,6 @@ button.link {
   color: var(--suave);
   font-size: 0.7rem;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .tabela-simples tr.total th,
@@ -2870,7 +2903,7 @@ button.link {
   max-height: calc(100vh - 140px);
   background: var(--cartao);
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .tabela-resultados table {
@@ -2898,8 +2931,6 @@ button.link {
   color: var(--suave);
   font-size: 0.75rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 /* Separador entre os meses: mais claro e mais fino que o da coluna das categorias. */
@@ -3053,7 +3084,12 @@ button.link {
   letter-spacing: inherit;
 }
 
-.controles-resultados .abrir-itens {
+.controles-resultados .ver-por {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--suave);
+  font-size: 0.85rem;
   white-space: nowrap;
 }
 
@@ -3071,7 +3107,7 @@ button.link {
     position: fixed;
     inset: 0 auto 0 0;
     width: var(--lateral);
-    background: var(--cartao);
+    background: var(--fundo);
     border-right: 1px solid var(--linha);
   }
 
@@ -3091,9 +3127,20 @@ button.link {
   }
 
   .navegacao .marca {
-    display: block;
-    padding: 0 12px;
-    font-size: 1.05rem;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 10px;
+    font-family: var(--titulo);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .navegacao .marca svg {
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
   }
 
   .navegacao .segmentos.abas {
@@ -3109,26 +3156,33 @@ button.link {
   .navegacao .segmentos.abas button {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     padding: 10px 12px;
+    border-radius: 10px;
     text-align: left;
+    font-size: 0.95rem;
   }
 
-  .navegacao .segmentos.abas button::before {
-    content: '';
+  .navegacao .segmentos.abas button .icone {
+    display: block;
+    width: 18px;
+    height: 18px;
     flex-shrink: 0;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--destaque);
+    color: var(--suave);
   }
 
-  .navegacao .segmentos.abas button.ativo::before {
-    background: var(--sobre-destaque);
+  /* Aba ativa: cartão branco e ícone na cor de agir, sem pílula colorida. */
+  .navegacao .segmentos.abas button.ativo {
+    background: var(--cartao);
+    color: var(--texto);
+  }
+
+  .navegacao .segmentos.abas button.ativo .icone {
+    color: var(--agir);
   }
 
   .navegacao .segmentos.abas button:not(.ativo):hover {
-    background: color-mix(in srgb, var(--destaque) 10%, transparent);
+    background: color-mix(in srgb, var(--cartao) 60%, transparent);
   }
 
   .rodape {
@@ -3602,7 +3656,7 @@ button.link.perigo-link {
   display: flex;
   justify-content: space-between;
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
   background: var(--cartao);
   color: var(--suave);
   font-size: 0.85rem;
@@ -3743,7 +3797,7 @@ li.movimento.aberto {
   max-height: 55vh;
   overflow-y: auto;
   border: 1px solid var(--linha);
-  border-radius: 12px;
+  border-radius: 16px;
 }
 
 .lista-detalhe li {
@@ -3777,8 +3831,6 @@ li.movimento.aberto {
 .selo-oculta {
   font-size: 0.7rem;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--suave);
   border: 1px solid var(--linha);
   border-radius: 6px;
@@ -4155,7 +4207,6 @@ button.nome {
 .novo-ativo .campo {
   flex: 1;
   min-width: 9rem;
-  text-transform: uppercase;
 }
 
 .novo-ativo select {

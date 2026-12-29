@@ -10,6 +10,7 @@ import { Projetos } from './telas/Projetos'
 import { Carteira } from './telas/Carteira'
 import { Paineis } from './telas/Paineis'
 import { Resultados } from './telas/Resultados'
+import { IconeAba, SimboloGaleao } from './Marca'
 
 type Tela = 'paineis' | 'lancamentos' | 'orcamento' | 'resultados' | 'projetos' | 'carteira' | 'cadastros'
 
@@ -107,7 +108,10 @@ export default function App() {
   return (
     <div className="app">
       <nav className={emCadastros ? 'navegacao em-cadastros' : 'navegacao'}>
-        <strong className="marca">Hub Financeiro</strong>
+        <strong className="marca">
+          <SimboloGaleao />
+          galeão
+        </strong>
         <div className="segmentos abas" role="tablist">
           {PRINCIPAIS.map((t) => (
             <button
@@ -118,6 +122,7 @@ export default function App() {
               className={tela === t.id ? `${AREA[t.id]} ativo` : AREA[t.id]}
               onClick={() => setTela(t.id)}
             >
+              <IconeAba aba={t.id} />
               {t.nome}
             </button>
           ))}

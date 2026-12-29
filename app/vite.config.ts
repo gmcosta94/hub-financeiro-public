@@ -37,13 +37,13 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'Hub Financeiro',
-        short_name: 'Hub',
+        name: 'Galeão',
+        short_name: 'Galeão',
         lang: 'pt-BR',
         start_url: '/',
         display: 'standalone',
-        background_color: '#f1f3f5',
-        theme_color: '#0f766e',
+        background_color: '#f2f4f2',
+        theme_color: '#f2f4f2',
         icons: [
           { src: 'icone-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icone-512.png', sizes: '512x512', type: 'image/png' },

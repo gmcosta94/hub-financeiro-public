@@ -33,6 +33,14 @@ type Linha = {
 
 type Modo = 'orcado' | 'horizontal' | 'vertical'
 
+type Nivel = 'grupos' | 'categorias' | 'itens'
+
+const NIVEIS: { id: Nivel; nome: string; explica: string }[] = [
+  { id: 'grupos', nome: 'Grupos', explica: 'Só Ganhos, Poupança e Investimentos, Metas, Custo de Vida, Fora do Custo de Vida e os totais' },
+  { id: 'categorias', nome: 'Categorias', explica: 'Os grupos abertos nas categorias' },
+  { id: 'itens', nome: 'Itens', explica: 'As categorias abertas nos itens' },
+]
+
 /** Itens de uma linha (categoria): nome e valor por mês. */
 type Itens = Map<string, Map<string, Map<string, number>>>
 
@@ -220,7 +228,22 @@ export function Resultados() {
   const futuros = meses.filter((m) => m > mesAtual)
   const mesesDoTotal = futuros.length === meses.length ? meses : meses.filter((m) => m <= mesAtual)
   const comItens = linhas.filter((l) => l.tipo === 'linha' && dados?.itens.has(l.chave)).map((l) => l.chave)
-  const todasAbertas = comItens.length > 0 && comItens.every((c) => abertas.has(c))
+  // "Ver por": só os grupos (Ganhos, Poupança, Custo de Vida...), as categorias ou os
+  // itens. As setas de cada linha continuam valendo; misturado, nenhum fica marcado.
+  const gruposRecolhiveis = [...blocosComLinhas].filter((b): b is string => b !== null)
+  const nivel: Nivel | null =
+    gruposRecolhiveis.length > 0 && gruposRecolhiveis.every((b) => recolhidos.has(b))
+      ? 'grupos'
+      : recolhidos.size === 0 && abertas.size === 0
+        ? 'categorias'
+        : recolhidos.size === 0 && comItens.length > 0 && comItens.every((c) => abertas.has(c))
+          ? 'itens'
+          : null
+
+  function verPor(n: Nivel) {
+    setRecolhidos(n === 'grupos' ? new Set(gruposRecolhiveis) : new Set())
+    setAbertas(n === 'itens' ? new Set(comItens) : new Set())
+  }
 
   function abrirItens(chave: string) {
     setAbertas((a) => {
@@ -283,16 +306,23 @@ export function Resultados() {
             </button>
           ))}
         </div>
-        {comItens.length > 0 && (
-          <button
-            type="button"
-            className="link abrir-itens"
-            aria-pressed={todasAbertas}
-            onClick={() => setAbertas(todasAbertas ? new Set() : new Set(comItens))}
-          >
-            {todasAbertas ? 'Fechar os itens' : 'Abrir os itens'}
-          </button>
-        )}
+        <div className="ver-por">
+          <span id="rotulo-ver-por">Ver por</span>
+          <div className="segmentos pequenos" role="group" aria-labelledby="rotulo-ver-por">
+            {NIVEIS.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                aria-pressed={nivel === n.id}
+                className={nivel === n.id ? 'ativo' : undefined}
+                title={n.explica}
+                onClick={() => verPor(n.id)}
+              >
+                {n.nome}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
       <p className="origem">
         {conta !== null &&
