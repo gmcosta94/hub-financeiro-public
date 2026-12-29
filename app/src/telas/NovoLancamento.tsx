@@ -127,7 +127,11 @@ export function NovoLancamento({
   const [partes, setPartes] = useState<Record<number, number>>({})
   const [sentido, setSentido] = useState<'aporte' | 'resgate'>('aporte')
   const [data, setData] = useState(() => editar?.data ?? lembrado().data ?? hojeISO())
-  const [parcelas, setParcelas] = useState(1)
+  const [parcelas, setParcelas] = useState(editar?.n_parcelas ?? 1)
+  // Parcelado: o valor digitado é o total da compra ou o de cada parcela. Ao editar uma
+  // compra parcelada, o campo mostra a parcela (como na lista).
+  const [valorDaParcela, setValorDaParcela] = useState(Boolean(editar?.compra_parcelada_id))
+  const [totalCompra, setTotalCompra] = useState<number | null>(null)
   // Competência: o banco sugere (regra do fechamento do cartão) e a pessoa pode trocar.
   const [sugerida, setSugerida] = useState<{ chave: string; competencia: string } | null>(null)
   const [competenciaManual, setCompetenciaManual] = useState<{ chave: string; competencia: string } | null>(
@@ -181,6 +185,23 @@ export function NovoLancamento({
       cancelado = true
     }
   }, [editar?.conta_id, editar?.projeto_id])
+
+  // Compra parcelada em edição: o total dela (para não redistribuir os centavos à toa).
+  useEffect(() => {
+    if (!editar?.compra_parcelada_id) return
+    let cancelado = false
+    supabase
+      .from('compra_parcelada')
+      .select('valor_total')
+      .eq('id', editar.compra_parcelada_id)
+      .single()
+      .then(({ data: c }) => {
+        if (!cancelado && c) setTotalCompra(Number((c as { valor_total: number }).valor_total))
+      })
+    return () => {
+      cancelado = true
+    }
+  }, [editar?.compra_parcelada_id])
 
   // Sugestões de item: as mais usadas da categoria escolhida.
   useEffect(() => {
@@ -283,11 +304,36 @@ export function NovoLancamento({
     return competencia && !base.includes(competencia) ? [competencia, ...base].sort() : base
   }, [mesDaData, competencia])
 
+  /** Competência da 1ª parcela, a partir da desta. */
+  function competenciaBase(k: number) {
+    return competencia ? somarMeses(competencia, 1 - k) : null
+  }
+
   const numero = centavos === null ? null : ((negativo ? -1 : 1) * centavos) / 100
   // O "-" fica à vista mesmo antes do primeiro dígito, senão some ao digitar o número.
   const valorMostrado = (negativo ? '-' : '') + (centavos === null ? '' : centavosTexto(centavos))
   // Estorno ou reembolso (valor negativo) é sempre à vista.
-  const parcelado = !editar && tipo === 'gasto' && parcelas > 1 && !negativo
+  const podeParcelar = tipo === 'gasto' && !negativo
+  const parcelado = podeParcelar && parcelas > 1
+  // Número desta parcela (1 ao criar ou ao parcelar um lançamento à vista).
+  const numeroParcela = editar?.parcela_numero ?? 1
+  const centavosOriginais = editar ? Math.round(Math.abs(editar.valor) * 100) : null
+  const total =
+    numero === null || !parcelado || !valorDaParcela
+      ? numero
+      : editar?.compra_parcelada_id &&
+          parcelas === editar.n_parcelas &&
+          centavos === centavosOriginais &&
+          totalCompra !== null
+        ? totalCompra
+        : Math.round(numero * parcelas * 100) / 100
+  const primeiraCompetencia = competenciaBase(numeroParcela)
+  // Opções de parcelas: não menos que o número desta parcela; à vista só pela primeira.
+  const opcoesParcelas = [
+    ...(numeroParcela === 1 ? [1] : []),
+    ...PARCELAS.filter((n) => n >= Math.max(2, numeroParcela)),
+    ...(parcelas > PARCELAS.length ? [parcelas] : []),
+  ]
   const pronto =
     numero !== null &&
     numero !== 0 &&
@@ -321,7 +367,19 @@ export function NovoLancamento({
     }
     let resposta
     let mensagem = 'Lançamento salvo.'
-    if (editar) {
+    if (editar && (editar.compra_parcelada_id || parcelado)) {
+      // Parcelas: vira (ou deixa de ser) compra parcelada, e as outras acompanham.
+      resposta = await supabase.rpc('editar_parcelas', {
+        p_id: editar.id,
+        p_n_parcelas: parcelado ? parcelas : 1,
+        p_valor_total: total,
+        ...comum,
+        p_competencia: competencia,
+      })
+      mensagem = parcelado
+        ? `${editar.status === 'pendente' ? 'Confirmado' : 'Salvo'}: compra em ${parcelas}x.`
+        : editar.status === 'pendente' ? 'Lançamento confirmado.' : 'Lançamento atualizado.'
+    } else if (editar) {
       resposta = await supabase.rpc('editar_lancamento', {
         p_id: editar.id,
         p_valor: numero,
@@ -342,7 +400,7 @@ export function NovoLancamento({
           : n === 1 ? 'Resgate salvo.' : `${n} resgates salvos.`
     } else if (parcelado) {
       resposta = await supabase.rpc('lancar_parcelado', {
-        p_valor_total: numero,
+        p_valor_total: total,
         p_n_parcelas: parcelas,
         ...comum,
         p_primeira_competencia: competencia,
@@ -353,7 +411,13 @@ export function NovoLancamento({
     }
 
     setSalvando(false)
-    if (resposta.error) return setErro('Não foi possível salvar. Nada foi gravado.')
+    if (resposta.error)
+      // Recusas das parcelas (já conferidas com a fatura etc.) vêm explicadas do banco.
+      return setErro(
+        /parcela|fatura/i.test(resposta.error.message) && !/function|column/i.test(resposta.error.message)
+          ? `${resposta.error.message} Nada foi gravado.`
+          : 'Não foi possível salvar. Nada foi gravado.',
+      )
     if (!editar) lembrar(tipo, data, contaEscolhida)
     onSalvo(mensagem)
   }
@@ -653,7 +717,7 @@ export function NovoLancamento({
         {tipo !== 'guardar' && (
           <div className="linha-dupla">
             <label>
-              {parcelado ? '1ª fatura' : 'Competência'}
+              {parcelado && numeroParcela === 1 ? '1ª fatura' : 'Competência'}
               <select
                 id="novo-competencia"
                 value={competencia ?? ''}
@@ -669,11 +733,11 @@ export function NovoLancamento({
                 ))}
               </select>
             </label>
-            {!editar && tipo === 'gasto' && !negativo && (
+            {podeParcelar && (
               <label>
                 Parcelas
                 <select id="novo-parcelas" value={parcelas} onChange={(e) => setParcelas(Number(e.target.value))}>
-                  {PARCELAS.map((n) => (
+                  {opcoesParcelas.map((n) => (
                     <option key={n} value={n}>
                       {n === 1 ? 'À vista' : `${n}x`}
                     </option>
@@ -684,11 +748,42 @@ export function NovoLancamento({
           </div>
         )}
 
-        {parcelado && numero !== null && competencia && (
+        {parcelado && (
+          <div className="segmentos pequenos valor-parcelado" role="tablist" aria-label="O valor digitado é">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!valorDaParcela}
+              className={!valorDaParcela ? 'ativo' : undefined}
+              onClick={() => setValorDaParcela(false)}
+            >
+              Valor é o total
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={valorDaParcela}
+              className={valorDaParcela ? 'ativo' : undefined}
+              onClick={() => setValorDaParcela(true)}
+            >
+              Valor é a parcela
+            </button>
+          </div>
+        )}
+
+        {parcelado && total !== null && primeiraCompetencia && (
           <p className="origem">
-            {parcelas} parcelas de cerca de <strong>{reais(numero / parcelas)}</strong>, de{' '}
-            {mesCurto(competencia)} a {mesCurto(somarMeses(competencia, parcelas - 1))}.
+            {parcelas} parcelas de cerca de <strong>{reais(total / parcelas)}</strong> (total {reais(total)}), de{' '}
+            {mesCurto(primeiraCompetencia)} a {mesCurto(somarMeses(primeiraCompetencia, parcelas - 1))}.
+            {editar && numeroParcela > 1 && ` Esta é a ${numeroParcela}ª.`}
+            {editar &&
+              (editar.compra_parcelada_id
+                ? ' As outras parcelas acompanham categoria, item e conta.'
+                : ' As outras parcelas são criadas nos meses seguintes.')}
           </p>
+        )}
+        {editar?.compra_parcelada_id && !parcelado && podeParcelar && (
+          <p className="origem">À vista: as outras parcelas são apagadas e este lançamento fica com o valor inteiro.</p>
         )}
 
         {erro && <p className="erro">{erro}</p>}

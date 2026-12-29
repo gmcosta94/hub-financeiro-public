@@ -3008,6 +3008,55 @@ button.link {
   color: var(--suave);
 }
 
+/* Categoria que abre nos itens: a seta fica no recuo da linha. */
+.tabela-resultados tr.tipo-linha .nome button.abre-itens {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: -16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Itens dentro da categoria: menores e mais recuados. */
+.tabela-resultados tr.tipo-item th,
+.tabela-resultados tr.tipo-item td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+  font-size: 0.68rem;
+  color: var(--suave);
+}
+
+.tabela-resultados tr.tipo-item .nome {
+  padding-left: 40px;
+}
+
+/* Ano no canto do cabeçalho. */
+.tabela-resultados .escolher-ano {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tabela-resultados .escolher-ano select {
+  padding: 2px 4px;
+  border: 1px solid var(--linha);
+  border-radius: 6px;
+  background: var(--cartao);
+  color: var(--texto);
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.controles-resultados .abrir-itens {
+  white-space: nowrap;
+}
+
 /* ---------------------------------------------------------------- Computador */
 /* A partir de 1024px (mesmo valor de lib/tela.ts): abas e rodapé viram uma coluna
    lateral fixa e cada tela usa a largura em grade. Abaixo disso vale tudo acima. */

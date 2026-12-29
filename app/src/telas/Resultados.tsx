@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { competenciaAtual, mesCurto, nomeDoDia, reais } from '../lib/formato'
 
@@ -32,6 +32,9 @@ type Linha = {
 }
 
 type Modo = 'orcado' | 'horizontal' | 'vertical'
+
+/** Itens de uma linha (categoria): nome e valor por mês. */
+type Itens = Map<string, Map<string, Map<string, number>>>
 
 const MODOS: { id: Modo; nome: string; explica: string }[] = [
   {
@@ -94,7 +97,15 @@ export function Resultados() {
   const modo: Modo = conta !== null && modoEscolhido === 'orcado' ? 'horizontal' : modoEscolhido
   const [mesAtual] = useState(competenciaAtual)
   const [recolhidos, setRecolhidos] = useState<Set<string>>(() => new Set())
-  const [dados, setDados] = useState<{ ano: number; conta: number | null; celulas: Celula[]; erro: string | null } | null>(null)
+  const [dados, setDados] = useState<{
+    ano: number
+    conta: number | null
+    celulas: Celula[]
+    itens: Itens
+    erro: string | null
+  } | null>(null)
+  // Categorias abertas nos itens.
+  const [abertas, setAbertas] = useState<Set<string>>(() => new Set())
   // Célula aberta no detalhe: a linha e o mês (nulo = total do ano).
   const [detalhe, setDetalhe] = useState<{ chave: string; nome: string; mes: string | null } | null>(null)
 
@@ -115,16 +126,17 @@ export function Resultados() {
 
   useEffect(() => {
     let cancelado = false
-    supabase
-      .from('lancamento')
-      .select('competencia')
-      .order('competencia')
-      .limit(1)
-      .then(({ data }) => {
-        const primeiro = Number(((data ?? [])[0] as { competencia?: string } | undefined)?.competencia?.slice(0, 4))
-        const atual = new Date().getFullYear()
-        if (!cancelado && primeiro && primeiro <= atual) setAnos(Array.from({ length: atual - primeiro + 1 }, (_, i) => primeiro + i))
-      })
+    // Do primeiro ano com lançamento até o último (parcelas e contas já lançadas no
+    // futuro), ou o ano atual.
+    const ponta = (asc: boolean) =>
+      supabase.from('lancamento').select('competencia').order('competencia', { ascending: asc }).limit(1)
+    Promise.all([ponta(true), ponta(false)]).then(([a, b]) => {
+      const ano = (r: typeof a) => Number(((r.data ?? [])[0] as { competencia?: string } | undefined)?.competencia?.slice(0, 4))
+      const atual = new Date().getFullYear()
+      const primeiro = Math.min(ano(a) || atual, atual)
+      const ultimo = Math.max(ano(b) || atual, atual)
+      if (!cancelado) setAnos(Array.from({ length: ultimo - primeiro + 1 }, (_, i) => primeiro + i))
+    })
     return () => {
       cancelado = true
     }
@@ -132,11 +144,21 @@ export function Resultados() {
 
   useEffect(() => {
     let cancelado = false
-    supabase.rpc('resultados_ano', conta === null ? { p_ano: ano } : { p_ano: ano, p_conta_id: conta }).then(({ data, error }) => {
+    const args = conta === null ? { p_ano: ano } : { p_ano: ano, p_conta_id: conta }
+    Promise.all([supabase.rpc('resultados_ano', args), supabase.rpc('resultados_itens', args)]).then(([{ data, error }, it]) => {
       if (cancelado) return
+      const itens: Itens = new Map()
+      for (const x of (it.data ?? []) as { competencia: string; chave: string; item: string; valor: number }[]) {
+        let porItem = itens.get(x.chave)
+        if (!porItem) itens.set(x.chave, (porItem = new Map()))
+        let porMes = porItem.get(x.item)
+        if (!porMes) porItem.set(x.item, (porMes = new Map()))
+        porMes.set(x.competencia, Number(x.valor))
+      }
       setDados({
         ano,
         conta,
+        itens,
         celulas: ((data ?? []) as Celula[]).map((c) => ({
           ...c,
           orcado: c.orcado === null ? null : Number(c.orcado),
@@ -144,7 +166,7 @@ export function Resultados() {
           anterior: c.anterior === null ? null : Number(c.anterior),
           ganhos: c.ganhos === null ? null : Number(c.ganhos),
         })),
-        erro: error ? 'Não foi possível carregar os resultados.' : null,
+        erro: error || it.error ? 'Não foi possível carregar os resultados.' : null,
       })
     })
     return () => {
@@ -193,6 +215,31 @@ export function Resultados() {
   const nomeConta = contas.find((c) => c.id === conta)?.nome
   const explicacao = MODOS.find((m) => m.id === modo)?.explica
   const atualizado = dados?.ano === ano && dados?.conta === conta
+  // Meses depois do atual mostram só o que já está lançado; o total do ano soma até o
+  // mês atual (num ano que ainda não começou, soma o previsto), como resultados_ano.
+  const futuros = meses.filter((m) => m > mesAtual)
+  const mesesDoTotal = futuros.length === meses.length ? meses : meses.filter((m) => m <= mesAtual)
+  const comItens = linhas.filter((l) => l.tipo === 'linha' && dados?.itens.has(l.chave)).map((l) => l.chave)
+  const todasAbertas = comItens.length > 0 && comItens.every((c) => abertas.has(c))
+
+  function abrirItens(chave: string) {
+    setAbertas((a) => {
+      const n = new Set(a)
+      if (n.has(chave)) n.delete(chave)
+      else n.add(chave)
+      return n
+    })
+  }
+
+  /** Itens de uma linha, do maior para o menor no total. */
+  function itensDe(chave: string) {
+    const porItem = dados?.itens.get(chave)
+    if (!porItem) return []
+    return [...porItem]
+      .map(([nome, porMes]) => ({ nome, porMes, total: mesesDoTotal.reduce((t, m) => t + (porMes.get(m) ?? 0), 0) }))
+      .filter((x) => meses.some((m) => porMes(x, m)))
+      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total) || a.nome.localeCompare(b.nome))
+  }
 
   function alternar(bloco: string) {
     setRecolhidos((r) => {
@@ -206,15 +253,6 @@ export function Resultados() {
   return (
     <main className="resultados">
       <div className="controles-resultados">
-        {anos.length > 1 && (
-          <div className="segmentos pequenos" role="tablist" aria-label="Ano">
-            {anos.map((a) => (
-              <button key={a} type="button" role="tab" aria-selected={a === ano} className={a === ano ? 'ativo' : undefined} onClick={() => setAno(a)}>
-                {a}
-              </button>
-            ))}
-          </div>
-        )}
         <select
           className="campo filtro-conta"
           aria-label="Meio de pagamento"
@@ -245,11 +283,25 @@ export function Resultados() {
             </button>
           ))}
         </div>
+        {comItens.length > 0 && (
+          <button
+            type="button"
+            className="link abrir-itens"
+            aria-pressed={todasAbertas}
+            onClick={() => setAbertas(todasAbertas ? new Set() : new Set(comItens))}
+          >
+            {todasAbertas ? 'Fechar os itens' : 'Abrir os itens'}
+          </button>
+        )}
       </div>
       <p className="origem">
         {conta !== null &&
           `Só o que passou por ${nomeConta ?? 'este meio de pagamento'}: lançamentos e aportes ou resgates dele, sem orçado. `}
         {explicacao}
+        {futuros.length > 0 &&
+          (futuros.length === meses.length
+            ? ' Ano ainda não começou: os meses mostram só o que já está lançado neles (parcelas, contas já registradas).'
+            : ' Meses marcados “previsto” mostram só o que já está lançado neles (parcelas, contas já registradas) e não entram no total.')}
       </p>
 
       {dados?.erro && <p className="erro">{dados.erro}</p>}
@@ -262,7 +314,16 @@ export function Resultados() {
             <thead>
               <tr>
                 <th scope="col" className="nome">
-                  R$ · {dados?.ano}
+                  <label className="escolher-ano">
+                    R$ ·
+                    <select aria-label="Ano" value={ano} onChange={(e) => setAno(Number(e.target.value))}>
+                      {anos.map((a) => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </th>
                 {meses.map((m) => (
                   <th key={m} scope="col">
@@ -270,6 +331,11 @@ export function Resultados() {
                     {m === mesAtual && (
                       <small className="parcial" title="Mês em andamento">
                         parcial
+                      </small>
+                    )}
+                    {m > mesAtual && (
+                      <small className="parcial" title="Só o que já está lançado (parcelas, contas já registradas)">
+                        previsto
                       </small>
                     )}
                   </th>
@@ -284,10 +350,26 @@ export function Resultados() {
                 if (l.tipo === 'linha' && l.bloco && recolhidos.has(l.bloco)) return null
                 const recolhivel = l.tipo === 'bloco' && blocosComLinhas.has(l.bloco)
                 const aberto = !(l.bloco && recolhidos.has(l.bloco))
+                const temItens = l.tipo === 'linha' && dados?.itens.has(l.chave)
+                const itensAbertos = temItens && abertas.has(l.chave)
                 return (
-                  <tr key={l.chave} className={`tipo-${l.tipo} linha-${l.chave}`}>
+                  <Fragment key={l.chave}>
+                  <tr className={`tipo-${l.tipo} linha-${l.chave}`}>
                     <th scope="row" className="nome">
-                      {recolhivel ? (
+                      {temItens ? (
+                        <button
+                          type="button"
+                          className="abre-itens"
+                          aria-expanded={itensAbertos}
+                          aria-label={`${itensAbertos ? 'Fechar' : 'Abrir'} os itens de ${l.nome}`}
+                          onClick={() => abrirItens(l.chave)}
+                        >
+                          <span className="seta" aria-hidden="true">
+                            {itensAbertos ? '▾' : '▸'}
+                          </span>
+                          {l.nome}
+                        </button>
+                      ) : recolhivel ? (
                         <button type="button" aria-expanded={aberto} onClick={() => alternar(l.bloco as string)}>
                           <span className="seta" aria-hidden="true">
                             {aberto ? '▾' : '▸'}
@@ -315,6 +397,27 @@ export function Resultados() {
                       onAbrir={temDetalhe(l) ? () => setDetalhe({ chave: l.chave, nome: l.nome, mes: null }) : undefined}
                     />
                   </tr>
+                  {itensAbertos &&
+                    itensDe(l.chave).map((x) => (
+                      <tr key={`${l.chave}|${x.nome}`} className="tipo-item">
+                        <th scope="row" className="nome">
+                          {x.nome}
+                        </th>
+                        {meses.map((m) => (
+                          <td key={m}>
+                            <span className={porMes(x, m) ? 'valor' : 'valor vazio-celula'}>
+                              {porMes(x, m) ? valor(x.porMes.get(m) as number) : '–'}
+                            </span>
+                            <small aria-hidden="true" />
+                          </td>
+                        ))}
+                        <td className="col-total">
+                          <span className="valor">{Math.round(x.total * 100) !== 0 ? valor(x.total) : '–'}</span>
+                          <small aria-hidden="true" />
+                        </td>
+                      </tr>
+                    ))}
+                  </Fragment>
                 )
               })}
             </tbody>
@@ -337,6 +440,8 @@ export function Resultados() {
     </main>
   )
 }
+
+const porMes = (x: { porMes: Map<string, number> }, m: string) => Math.round((x.porMes.get(m) ?? 0) * 100) !== 0
 
 /** Linhas cujo número se abre nos registros: categorias, bolsos, blocos e os resgates da reserva. */
 const temDetalhe = (l: Linha) => l.tipo !== 'total' || l.chave === 'resgates_reserva'

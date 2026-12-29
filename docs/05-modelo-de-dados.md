@@ -265,7 +265,7 @@ Como a conta tem poucos movimentos, o lançamento manual continua valendo; o OFX
 | Realizado de Metas | Lançamentos de "Projetos Realizados" com `pago_com_projeto = false` + aportes em bolsos de projeto |
 | Taxa de poupança | (aportes − resgates em bolsos com `conta_na_poupanca`) ÷ renda |
 | Saldo de um projeto | Saldo de partida + aportes − resgates no bolso − gastos pagos com o projeto, tudo corrigido pelo CDI (`projetos_situacao`) |
-| Aporte necessário de um projeto | PMT com pagamento no início do mês, do mês atual (ou do início) até o mês final, para chegar em alvo − já gasto |
+| Aporte necessário de um projeto | Aportes do mês atual (ou do início) até o mês final, inclusive; cada um rende até o mês final (o do próprio mês final não rende), para chegar em alvo − já gasto |
 | Total de uma fatura | Soma dos lançamentos com aquele `fatura_id` |
 | Caixa de entrada | Lançamentos com `status = pendente` |
 
