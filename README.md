@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase with RLS · Cloudflare · Central 
 
 <sub>The app's interface is in Portuguese. All screens use fictional data.</sub>
 
-> Public showcase. Development happens in a private repository since November 11, 2026 (56 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
+> Public showcase. Development happens in a private repository since November 11, 2026 (58 commits as of this update); this one holds the code, the decision documents and the screens, without personal data.
 
 ## The problem
 
@@ -121,18 +121,20 @@ docs/                 decisions and specifications
 
 ## Running locally
 
-Requires Docker (or Colima), the Supabase CLI and Node.
+You need [Docker](https://docker.com) running and [Node](https://nodejs.org) 22 or newer. One command does the rest:
 
 ```bash
-supabase start
-supabase db reset
-psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f scripts/dados_ficticios.sql
-scripts/preparar_app_local.sh
-npm --prefix app install
-npm --prefix app run dev
+git clone https://github.com/gmcosta94/hub-financeiro-public.git
+cd hub-financeiro-public
+node scripts/experimentar.mjs
 ```
 
-The app opens at `http://localhost:5173` with a year of fictional data and a test user created by the script (its login is written to `app/.env.local`).
+It starts the database on your computer, loads a year of fictional data, creates a test user, installs the app and opens the browser at `http://localhost:5173`. The e-mail and password are printed in the terminal. The first run downloads the Supabase images, about 5 GB on disk; after that it takes seconds.
+
+- `node scripts/experimentar.mjs --zerado` starts without the fictional data. It applies to a new database: anything already loaded is kept.
+- `node scripts/experimentar.mjs --parar` shuts the database down and keeps what you did.
+
+Nothing leaves your computer. Tested on macOS; not yet on Windows or Linux. The app is in Portuguese.
 
 ## Documents (in Portuguese)
 

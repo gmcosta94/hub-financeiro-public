@@ -12,7 +12,7 @@ React + TypeScript (PWA) · Postgres/Supabase com RLS · Cloudflare · dados abe
 
 <sub>Todas as telas usam dados fictícios.</sub>
 
-> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (56 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
+> Vitrine pública. O desenvolvimento acontece num repositório privado desde 11/11/2026 (58 commits até esta atualização); aqui ficam o código, os documentos de decisão e as telas, sem os dados pessoais.
 
 ## O problema
 
@@ -121,18 +121,20 @@ docs/                 decisões e especificações
 
 ## Rodando localmente
 
-Precisa de Docker (ou Colima), Supabase CLI e Node.
+Precisa de [Docker](https://docker.com) aberto e [Node](https://nodejs.org) 22 ou mais novo. Um comando faz o resto:
 
 ```bash
-supabase start
-supabase db reset
-psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -f scripts/dados_ficticios.sql
-scripts/preparar_app_local.sh
-npm --prefix app install
-npm --prefix app run dev
+git clone https://github.com/gmcosta94/hub-financeiro-public.git
+cd hub-financeiro-public
+node scripts/experimentar.mjs
 ```
 
-O app abre em `http://localhost:5173` com um ano de dados fictícios e um usuário de teste criado pelo script (o login fica em `app/.env.local`).
+Ele sobe o banco no seu computador, carrega um ano de dados fictícios, cria um usuário de teste, instala o app e abre o navegador em `http://localhost:5173`. O e-mail e a senha aparecem no terminal. Na primeira vez o Docker baixa as imagens do Supabase, cerca de 5 GB em disco; depois leva segundos.
+
+- `node scripts/experimentar.mjs --zerado` começa sem os dados fictícios. Vale para um banco novo: o que já foi carregado não é apagado.
+- `node scripts/experimentar.mjs --parar` desliga o banco e guarda o que você fez.
+
+Nada sai do seu computador. Testado no macOS; no Windows e no Linux ainda não.
 
 ## Documentos
 
