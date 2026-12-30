@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '../lib/supabase'
-import { centavosTexto, hojeISO, lerDigitado, mesCurto, nomeDoDia, paraNumero, reais } from '../lib/formato'
+import { centavosTexto, hojeISO, lerDigitado, mesCurto, nomeDoDia, paraNumero, reais, reaisInteiros } from '../lib/formato'
 import { Cartao, Segmentos } from '../lib/graficos'
 import { atualizarCambio } from '../lib/indices'
 import {
@@ -200,14 +200,14 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
       {/* 1. Quanto tem, quanto rende e onde está. */}
       <section className="heroi heroi-invest">
         <span>Total investido</span>
-        <strong>{reais(totalGeral)}</strong>
+        <strong>{reaisInteiros(totalGeral)}</strong>
         {!rent.dados && <small>calculando a rentabilidade…</small>}
         {todos?.taxa_nominal !== null && todos?.taxa_nominal !== undefined && (
           <small>
             Os investimentos rendem <b>{pct(todos.taxa_nominal)} ao ano</b>
             {todos.inicio ? ` desde ${mesCurto(todos.inicio)}` : ''}
             {todos.taxa_real !== null ? `, ${pct(todos.taxa_real)} acima da inflação` : ''}
-            {todos.ganho !== null ? ` · ganho de ${reais(todos.ganho)}` : ''}
+            {todos.ganho !== null ? ` · ganho de ${reaisInteiros(todos.ganho)}` : ''}
           </small>
         )}
         <Segmentos
@@ -333,7 +333,7 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
           )}
 
           {previdencia.length > 0 && (
-            <Cartao titulo="Previdência" extra={reais(prevCarteira?.valor_brl ?? 0)} classe="cartao-previdencia">
+            <Cartao titulo="Previdência" extra={reaisInteiros(prevCarteira?.valor_brl ?? 0)} classe="cartao-previdencia">
               <ul className="lista-painel">
                 {previdencia.map((a) => {
                   const ganho = a.valor_brl === null ? null : a.valor_brl - a.custo_brl
@@ -347,11 +347,11 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
                       >
                         <span className="linha-painel">
                           <span>{a.ticker}</span>
-                          <span>{a.valor_brl === null ? 'sem saldo' : reais(a.valor_brl)}</span>
+                          <span>{a.valor_brl === null ? 'sem saldo' : reaisInteiros(a.valor_brl)}</span>
                         </span>
                         <small className="sub">
-                          aportado {reais(a.custo_brl)}
-                          {ganho !== null && a.custo_brl > 0 ? ` · ganho ${reais(ganho)} (${pct(ganho / a.custo_brl)})` : ''}
+                          aportado {reaisInteiros(a.custo_brl)}
+                          {ganho !== null && a.custo_brl > 0 ? ` · ganho ${reaisInteiros(ganho)} (${pct(ganho / a.custo_brl)})` : ''}
                         </small>
                       </button>
                     </li>
@@ -562,7 +562,7 @@ function AporteDoMes({
                       %
                     </label>
                     <small className="valor-linha">
-                      {reais(v)}
+                      {reaisInteiros(v)}
                       {cotas !== null && ` ≈ ${num(cotas)} cotas`}
                     </small>
                   </div>
@@ -777,7 +777,7 @@ function FolhaCarteiras({
           <span>
             <strong>Não alocados</strong>{' '}
             <small>
-              {qtdNaoAlocados} {qtdNaoAlocados === 1 ? 'ativo' : 'ativos'} · {reais(naoAlocados.valor_brl)}
+              {qtdNaoAlocados} {qtdNaoAlocados === 1 ? 'ativo' : 'ativos'} · {reaisInteiros(naoAlocados.valor_brl)}
             </small>
           </span>
           <button type="button" className="link" onClick={onAlocar}>
@@ -2093,7 +2093,7 @@ function MetaReal({
   const todosAbertos = blocos.length > 0 && blocos.every((b) => abertos.has(b.chave))
 
   return (
-    <Cartao titulo={titulo} extra={reais(total)} classe={classe}>
+    <Cartao titulo={titulo} extra={reaisInteiros(total)} classe={classe}>
       {vazio ? (
         <p className="origem">{vazio}</p>
       ) : (
@@ -2139,7 +2139,7 @@ function MetaReal({
                       <strong>{pct(b.real)}</strong> {comMeta && <small>meta {pct(b.meta)}</small>}
                     </span>
                     {comMeta ? <Diferenca d={b.real - b.meta} /> : <span className="dif na-meta" />}
-                    <span className="valor">{reais(b.valor)}</span>
+                    <span className="valor">{reaisInteiros(b.valor)}</span>
                   </button>
                   {aberto && (
                     <ul className="ativos-meta">
@@ -2152,7 +2152,7 @@ function MetaReal({
                               <strong>{pct(a.real)}</strong> {itensComMeta && <small>meta {pct(a.meta)}</small>}
                             </span>
                             {itensComMeta ? <Diferenca d={a.real - a.meta} /> : <span className="dif na-meta" />}
-                            <span className="valor">{a.valor === null ? 'sem preço' : reais(a.valor)}</span>
+                            <span className="valor">{a.valor === null ? 'sem preço' : reaisInteiros(a.valor)}</span>
                           </>
                         )
                         return onAbrirItem ? (

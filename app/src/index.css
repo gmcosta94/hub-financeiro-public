@@ -129,7 +129,7 @@ h1,
 }
 
 /* O número que importa na tela, em latão (um por tela). */
-.heroi strong {
+.heroi > strong {
   color: var(--latao-numero);
 }
 
@@ -1615,14 +1615,15 @@ input.valor-item:focus {
   font-size: 0.8rem;
 }
 
-/* Orçamento: o realizado (embaixo do orçado) na cor da barra. */
+/* Orçamento: o realizado embaixo do orçado; em tijolo só quando o gasto estoura.
+   A cor do grupo fica na barra, não no texto. */
 .linha-orc .orc.realizado {
   font-size: 0.8rem;
   font-weight: 600;
 }
 
 .linha-orc .orc.realizado.no-limite {
-  color: var(--destaque);
+  color: var(--texto);
 }
 
 .linha-orc .orc.realizado.estourou {
@@ -1645,6 +1646,22 @@ input.valor-item:focus {
 
 .barra span.estourou {
   background: var(--alerta);
+}
+
+/* Ponto e barra na cor do grupo do orçamento (lib/grupos.ts). */
+.ponto-grupo {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 3px;
+  background: var(--cor-grupo, var(--suave));
+  vertical-align: 0.05em;
+}
+
+.bloco-orc .barra span:not(.estourou) {
+  background: var(--cor-grupo, var(--destaque));
 }
 
 .detalhe-orc {
@@ -2025,6 +2042,16 @@ button.link {
 .area-grafico .marca.s1 {
   fill: var(--serie-1);
 }
+
+.area-grafico .marca.s2 { fill: var(--serie-2); }
+.area-grafico .marca.s3 { fill: var(--serie-3); }
+.area-grafico .marca.s4 { fill: var(--serie-4); }
+
+/* Colunas na cor do grupo (Colunas com "cor"): o orçado vira um traço em tinta. */
+.grafico.com-cor .marca.s1 { fill: var(--cor-serie); }
+.grafico.com-cor .chave.s1 { background: var(--cor-serie); }
+.grafico.com-cor .traco.s2 { stroke: var(--texto); }
+.grafico.com-cor .chave.s2 { background: var(--texto); }
 
 .area-grafico .marca.em-foco {
   opacity: 0.8;
@@ -4427,4 +4454,75 @@ button.linha-previdencia {
 .escolhido-bolsa {
   flex-basis: 100%;
   margin: 0;
+}
+
+/* ---------------------------------------------------------------- ⓘ (lib/graficos.tsx, Info) */
+
+.titulo-painel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info {
+  position: relative;
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.info summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--mudo);
+  border-radius: 50%;
+  color: var(--suave);
+  font: 600 0.68rem/1 var(--titulo);
+  cursor: pointer;
+  user-select: none;
+}
+
+.info summary::-webkit-details-marker {
+  display: none;
+}
+
+.info[open] summary {
+  border-color: var(--agir);
+  background: var(--agir);
+  color: var(--sobre-destaque);
+}
+
+.info-texto {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: -10px;
+  width: min(300px, 80vw);
+  padding: 12px 14px;
+  border: 1px solid var(--linha);
+  border-radius: 12px;
+  background: var(--cartao);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  color: var(--texto);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: normal;
+}
+
+/* No celular o ⓘ pode estar na borda da tela: a explicação ocupa a largura toda. */
+@media (max-width: 600px) {
+  .info-texto {
+    position: fixed;
+    top: auto;
+    left: 16px;
+    right: 16px;
+    width: auto;
+    margin-top: 8px;
+  }
 }

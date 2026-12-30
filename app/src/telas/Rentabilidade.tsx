@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { mesCurto, paraNumero, reais } from '../lib/formato'
+import { mesCurto, paraNumero, reaisInteiros } from '../lib/formato'
 import { Cartao } from '../lib/graficos'
 import type { BolsoInvest, DadosRentabilidade, Objetivo } from '../lib/investimentos'
 
@@ -30,9 +30,9 @@ export function Aposentadoria({
         <Cartao key={o.objetivo_id} titulo={o.nome} extra={`${pct(o.progresso)} do alvo`} classe="cartao-objetivo">
           <button type="button" className="objetivo-corpo" disabled={!podeEditar} onClick={() => setEditando(o)}>
             <span className="objetivo-topo">
-              <strong>{reais(o.valor_atual)}</strong>
+              <strong>{reaisInteiros(o.valor_atual)}</strong>
               <small>
-                de {reais(o.alvo)} até {mesCurto(o.data_alvo)}
+                de {reaisInteiros(o.alvo)} até {mesCurto(o.data_alvo)}
               </small>
             </span>
             <span className="barra" aria-hidden="true">
@@ -41,7 +41,7 @@ export function Aposentadoria({
             <span className="numeros-projeto">
               <span>
                 <small>Renda alvo</small>
-                {reais(o.renda_mensal_alvo)}/mês
+                {reaisInteiros(o.renda_mensal_alvo)}/mês
               </span>
               <span>
                 <small>Retirada</small>
@@ -56,14 +56,14 @@ export function Aposentadoria({
               <span>
                 <small>Aporte pela premissa ({pct(o.taxa_real_anual)} real a.a.)</small>
                 <span>
-                  <strong>{reais(o.aporte_premissa)}</strong>/mês
+                  <strong>{reaisInteiros(o.aporte_premissa)}</strong>/mês
                 </span>
               </span>
               {o.aporte_realizada !== null && (
                 <span>
                   <small>Pelo realizado ({pct(o.taxa_real_realizada)} real a.a.)</small>
                   <span>
-                    <strong>{reais(o.aporte_realizada)}</strong>/mês
+                    <strong>{reaisInteiros(o.aporte_realizada)}</strong>/mês
                   </span>
                 </span>
               )}
@@ -90,7 +90,12 @@ export function Aposentadoria({
 /** Rentabilidade desde o início, por carteira e no total, em tabela. */
 export function TabelaRentabilidade({ dados }: { dados: DadosRentabilidade }) {
   return (
-    <Cartao titulo="Rentabilidade desde o início" extra="ao ano" classe="painel-largo">
+    <Cartao
+      titulo="Rentabilidade desde o início"
+      extra="ao ano"
+      classe="painel-largo"
+      info="Taxa interna de retorno: cada compra conta como dinheiro posto, cada venda e provento como dinheiro tirado, e o valor de hoje fecha a conta. Real = descontado o IPCA. Histórico do MyProfit até a posição de partida."
+    >
       <div className="tabela-rolavel">
         <table className="tabela-simples">
           <thead>
@@ -112,17 +117,13 @@ export function TabelaRentabilidade({ dados }: { dados: DadosRentabilidade }) {
                 <td className={r?.taxa_real !== null && r?.taxa_real !== undefined ? (r.taxa_real >= 0 ? 'bom' : 'ruim') : undefined}>
                   {pct(r?.taxa_real)}
                 </td>
-                <td>{r?.ganho !== null && r?.ganho !== undefined ? reais(r.ganho) : '–'}</td>
-                <td>{r?.proventos ? reais(r.proventos) : '–'}</td>
+                <td>{r?.ganho !== null && r?.ganho !== undefined ? reaisInteiros(r.ganho) : '–'}</td>
+                <td>{r?.proventos ? reaisInteiros(r.proventos) : '–'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="origem">
-        Taxa interna de retorno: cada compra conta como dinheiro posto, cada venda e provento como dinheiro tirado, e o
-        valor de hoje fecha a conta. Real = descontado o IPCA. Histórico do MyProfit até a posição de partida.
-      </p>
     </Cartao>
   )
 }

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
-import { centavosTexto, hojeISO, lerDigitado, mesCurto, reais } from '../lib/formato'
+import { centavosTexto, hojeISO, lerDigitado, mesCurto, reaisInteiros } from '../lib/formato'
 import { Cartao } from '../lib/graficos'
 import type { DadosReserva } from '../lib/investimentos'
 import { EditorProjeto } from './Projetos'
@@ -46,9 +46,9 @@ export function Reserva({
       {r ? (
         <button type="button" className="objetivo-corpo" disabled={!podeEditar} onClick={() => setFolha('editar')}>
           <span className="objetivo-topo">
-            <strong>{reais(r.saldo)}</strong>
+            <strong>{reaisInteiros(r.saldo)}</strong>
             <small>
-              de {reais(r.valor_alvo)} até {mesCurto(r.fim)}
+              de {reaisInteiros(r.valor_alvo)} até {mesCurto(r.fim)}
             </small>
           </span>
           <span className="barra" aria-hidden="true">
@@ -57,7 +57,7 @@ export function Reserva({
           <span className="numeros-projeto">
             <span>
               <small>Falta</small>
-              {reais(r.falta)}
+              {reaisInteiros(r.falta)}
             </span>
             <span>
               <small>Rende</small>
@@ -73,7 +73,7 @@ export function Reserva({
               <small>Aporte para chegar lá</small>
               {r.aporte_necessario > 0 ? (
                 <span>
-                  <strong>{reais(r.aporte_necessario)}</strong>/mês
+                  <strong>{reaisInteiros(r.aporte_necessario)}</strong>/mês
                 </span>
               ) : (
                 <strong>objetivo atingido</strong>

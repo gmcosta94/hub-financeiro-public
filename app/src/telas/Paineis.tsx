@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { compacto, hojeISO, mesCurto, nomeDoMes, paraNumero, reais } from '../lib/formato'
+import { compacto, hojeISO, mesCurto, nomeDoMes, paraNumero, reais, reaisInteiros } from '../lib/formato'
+import { corDoGrupo } from '../lib/grupos'
 import { Cartao, Colunas, Linhas, Segmentos } from '../lib/graficos'
 import { useLargo } from '../lib/tela'
 import type { Objetivo } from '../lib/investimentos'
@@ -50,7 +51,6 @@ type Bem = { id: number; nome: string; natureza: 'bem' | 'divida'; ativo: boolea
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${(v * 100).toFixed(1).replace('.', ',')}%`)
 const pctEixo = (v: number) => `${Math.round(v * 100)}%`
-const reaisInteiros = (v: number) => reais(Math.round(v)).replace(/,00$/, '')
 // Composição com as cores das áreas do app: investimentos e reserva na família índigo
 // (aba Investimentos), projetos no azul-marinho (aba Projetos), bens em grafite.
 const SERIE_GRUPO: Record<string, string> = {
@@ -198,10 +198,10 @@ function PainelPatrimonio({
     <>
       <section className="heroi">
         <span>Patrimônio líquido</span>
-        <strong>{reais(total)}</strong>
+        <strong>{reaisInteiros(total)}</strong>
         <small>
           {anterior?.patrimonio != null
-            ? `${total >= anterior.patrimonio ? '▲' : '▼'} ${reais(Math.abs(total - anterior.patrimonio))} desde ${mesCurto(anterior.competencia)}`
+            ? `${total >= anterior.patrimonio ? '▲' : '▼'} ${reaisInteiros(Math.abs(total - anterior.patrimonio))} desde ${mesCurto(anterior.competencia)}`
             : 'hoje · a foto de cada mês fica guardada a partir de agora'}
         </small>
       </section>
@@ -225,12 +225,12 @@ function PainelPatrimonio({
             <li key={g.nome}>
               <div className="linha-painel grupo">
                 <span>{g.nome}</span>
-                <strong>{reais(g.valor)}</strong>
+                <strong>{reaisInteiros(g.valor)}</strong>
               </div>
               {g.itens.map((i) => (
                 <div key={`${i.bolso_id}-${i.bem_id}`} className="linha-painel">
                   <span>{i.nome}</span>
-                  <span>{reais(i.valor)}</span>
+                  <span>{reaisInteiros(i.valor)}</span>
                 </div>
               ))}
             </li>
@@ -242,7 +242,16 @@ function PainelPatrimonio({
       </Cartao>
 
       {evolucao.length > 0 && (
-        <Cartao titulo="Evolução">
+        <Cartao
+          titulo="Evolução"
+          info={
+            <>
+              Aportado vem do histórico do MyProfit e das operações lançadas. O valor de mercado e o patrimônio líquido só
+              existem a partir das fotos mensais (desde{' '}
+              {mesCurto(fotos[0]?.competencia ?? evolucao[evolucao.length - 1].competencia)}).
+            </>
+          }
+        >
           <Linhas
             rotulos={evolucao.map((e) => (e.competencia.slice(5, 7) === '01' ? e.competencia.slice(0, 4) : ''))}
             titulos={evolucao.map((e) => nomeDoMes(e.competencia))}
@@ -254,10 +263,6 @@ function PainelPatrimonio({
             ]}
             formato={reais}
           />
-          <p className="origem">
-            Aportado vem do histórico do MyProfit e das operações lançadas. O valor de mercado e o patrimônio líquido
-            só existem a partir das fotos mensais (desde {mesCurto(fotos[0]?.competencia ?? evolucao[evolucao.length - 1].competencia)}).
-          </p>
         </Cartao>
       )}
     </>
@@ -288,7 +293,12 @@ function PainelObjetivos({
   const progresso = (v: number, a: number) => (a > 0 ? Math.min(v / a, 1) : 0)
 
   return (
-    <Cartao titulo="Objetivos · quanto poupar por mês" extra={`${reaisInteiros(total)} por mês`} classe="painel-largo">
+    <Cartao
+      titulo="Objetivos · quanto poupar por mês"
+      extra={`${reaisInteiros(total)} por mês`}
+      classe="painel-largo"
+      info="Projetos com o saldo estimado pelo CDI, incluindo o aporte dos que ainda vão começar. Aposentadoria pela premissa de rentabilidade; valores em reais de hoje."
+    >
       <section className="secao-objetivo area-projetos">
         <h3>
           <span>Projetos</span>
@@ -321,8 +331,7 @@ function PainelObjetivos({
               })}
             </ul>
             <p className="origem">
-              Juntos: {reaisInteiros(saldo)} de {reaisInteiros(alvo)} ({pct(alvo ? saldo / alvo : null)}). Saldo estimado com o
-              CDI; inclui o aporte dos projetos que ainda vão começar.
+              Juntos: {reaisInteiros(saldo)} de {reaisInteiros(alvo)} ({pct(alvo ? saldo / alvo : null)}).
             </p>
           </>
         )}
@@ -413,7 +422,6 @@ function PainelObjetivos({
           {reaisInteiros(total)}
         </span>
       </div>
-      <p className="origem">Aposentadoria pela premissa de rentabilidade; valores em reais de hoje.</p>
     </Cartao>
   )
 }
@@ -478,7 +486,14 @@ function PainelResultado({ linhas }: { linhas: LinhaAno[] }) {
           {reaisInteiros(orcAno)}
         </span>
       </div>
-      <Colunas rotulos={MESES} titulos={titulosAno(doBloco)} realizado={realizado} orcado={orcado} formato={reais} />
+      <Colunas
+        rotulos={MESES}
+        titulos={titulosAno(doBloco)}
+        realizado={realizado}
+        orcado={orcado}
+        formato={reais}
+        cor={corDoGrupo(bloco)}
+      />
     </Cartao>
   )
 }
@@ -487,7 +502,12 @@ function PainelPoupanca({ poupanca }: { poupanca: PoupancaAno[] }) {
   const passados = poupanca.filter((p) => p.taxa_acumulada !== null)
   const ultimo = passados[passados.length - 1]
   return (
-    <Cartao titulo="Taxa de poupança" extra={ultimo ? `${pct(ultimo.taxa_acumulada)} no ano` : undefined} classe="painel-poupanca">
+    <Cartao
+      titulo="Taxa de poupança"
+      extra={ultimo ? `${pct(ultimo.taxa_acumulada)} no ano` : undefined}
+      classe="painel-poupanca"
+      info="Aportes menos resgates nos bolsos que contam na poupança, divididos pelos ganhos. As linhas somam o ano até cada mês: um mês fora da curva pesa menos, e dá para ver se o ano caminha para a taxa orçada."
+    >
       <div className="numeros-painel">
         <span>
           <small>No ano (realizada)</small>
@@ -510,13 +530,12 @@ function PainelPoupanca({ poupanca }: { poupanca: PoupancaAno[] }) {
         rotulos={MESES}
         titulos={titulosAno(poupanca)}
         series={[
-          { nome: 'Realizada', valores: poupanca.map((p) => p.taxa_realizada), serie: 1 },
-          { nome: 'Orçada', valores: poupanca.map((p) => p.taxa_orcada), serie: 2 },
+          { nome: 'Realizada, acumulada no ano', valores: poupanca.map((p) => p.taxa_acumulada), serie: 1 },
+          { nome: 'Orçada, acumulada no ano', valores: poupanca.map((p) => p.taxa_orcada_acumulada), serie: 2 },
         ]}
         formato={pct}
         formatoEixo={pctEixo}
       />
-      <p className="origem">Aportes menos resgates nos bolsos que contam na poupança, divididos pelos ganhos do mês.</p>
     </Cartao>
   )
 }
@@ -545,7 +564,13 @@ function PainelGastos({ ano, linhas }: { ano: number; linhas: LinhaAno[] }) {
   const maior = Math.max(1, ...ranking.map((r) => r.realizado))
   const categoria = ranking.find((r) => r.id === aberta) ?? null
   const detalhe = categoria && (
-    <DetalheCategoria key={categoria.id} ano={ano} linhaId={categoria.id} linhas={gastos.filter((l) => l.linha_id === categoria.id)} />
+    <DetalheCategoria
+      key={categoria.id}
+      ano={ano}
+      linhaId={categoria.id}
+      linhas={gastos.filter((l) => l.linha_id === categoria.id)}
+      cor={corDoGrupo(categoria.bloco)}
+    />
   )
 
   const lista = (
@@ -566,7 +591,7 @@ function PainelGastos({ ano, linhas }: { ano: number; linhas: LinhaAno[] }) {
                 </span>
               </span>
               <span className="barra" aria-hidden="true">
-                <span style={{ width: `${Math.max(0, r.realizado / maior) * 100}%` }} />
+                <span style={{ width: `${Math.max(0, r.realizado / maior) * 100}%`, background: corDoGrupo(r.bloco) }} />
               </span>
               <small className="sub">
                 {r.orcado ? `${pct(r.realizado / r.orcado)} do orçado (${reaisInteiros(r.orcado)})` : 'sem orçado'} · {r.bloco}
@@ -605,7 +630,7 @@ function PainelGastos({ ano, linhas }: { ano: number; linhas: LinhaAno[] }) {
   )
 }
 
-function DetalheCategoria({ ano, linhaId, linhas }: { ano: number; linhaId: number; linhas: LinhaAno[] }) {
+function DetalheCategoria({ ano, linhaId, linhas, cor }: { ano: number; linhaId: number; linhas: LinhaAno[]; cor?: string }) {
   const [itens, setItens] = useState<{ chave: string; dados: ItemAno[] } | null>(null)
   const [item, setItem] = useState<string | null>(null)
   const chave = `${ano}|${linhaId}`
@@ -646,7 +671,7 @@ function DetalheCategoria({ ano, linhaId, linhas }: { ano: number; linhaId: numb
   return (
     <div className="detalhe-painel">
       <p className="rotulo">{nomeItem ? `${nomeItem} mês a mês` : 'Mês a mês'}</p>
-      <Colunas rotulos={MESES} titulos={MESES.map((m) => `${m}/${ano}`)} realizado={realizado} orcado={orcado} formato={reais} />
+      <Colunas rotulos={MESES} titulos={MESES.map((m) => `${m}/${ano}`)} realizado={realizado} orcado={orcado} formato={reais} cor={cor} />
       {resumo.length > 0 && (
         <div className="fichas">
           <button type="button" className={item === null ? 'ativo' : undefined} onClick={() => setItem(null)}>
@@ -800,7 +825,7 @@ function FolhaBens({ onFechar, onSalvo }: { onFechar: () => void; onSalvo: () =>
                       <span>
                         {b.nome} <small>{b.natureza === 'bem' ? 'bem' : 'dívida'}{b.ativo ? '' : ' · fora'}</small>
                       </span>
-                      <span>{b.valor !== null ? reais(b.natureza === 'divida' ? -b.valor : b.valor) : '–'}</span>
+                      <span>{b.valor !== null ? reaisInteiros(b.natureza === 'divida' ? -b.valor : b.valor) : '–'}</span>
                     </span>
                   </button>
                 </li>

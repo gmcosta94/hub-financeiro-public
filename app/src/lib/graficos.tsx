@@ -1,5 +1,5 @@
 import { compacto } from './formato'
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
 
 /**
  * Gráficos dos painéis, em SVG desenhado à mão (sem biblioteca).
@@ -120,6 +120,7 @@ export function Colunas({
   formato,
   titulos,
   nomes = { realizado: 'Realizado', orcado: 'Orçado' },
+  cor,
 }: {
   rotulos: string[]
   realizado: (number | null)[]
@@ -127,6 +128,8 @@ export function Colunas({
   formato: (v: number) => string
   titulos?: string[]
   nomes?: { realizado: string; orcado: string }
+  /** Cor das colunas (a do grupo do orçamento); o traço do orçado passa a tinta. */
+  cor?: string
 }) {
   const [ref, largura] = useLargura()
   const [foco, setFoco] = useState<number | null>(null)
@@ -159,7 +162,7 @@ export function Colunas({
         }
 
   return (
-    <div className="grafico">
+    <div className={cor ? 'grafico com-cor' : 'grafico'} style={cor ? ({ '--cor-serie': cor } as CSSProperties) : undefined}>
       {orcado && (
         <Legenda
           itens={[
@@ -225,6 +228,109 @@ export function Colunas({
           realizado[i] !== null ? formato(realizado[i]!) : '–',
           ...(orcado ? [orcado[i] !== null ? formato(orcado[i]!) : '–'] : []),
         ])}
+      />
+    </div>
+  )
+}
+
+/**
+ * Colunas empilhadas: cada mês é a soma das partes (por exemplo, os aportes de cada
+ * horizonte). As partes ficam separadas por 2px; só a de cima tem a ponta arredondada.
+ */
+export function ColunasEmpilhadas({
+  rotulos,
+  titulos,
+  series,
+  formato,
+}: {
+  rotulos: string[]
+  titulos?: string[]
+  series: { nome: string; valores: number[]; serie: number }[]
+  formato: (v: number) => string
+}) {
+  const [ref, largura] = useLargura()
+  const [foco, setFoco] = useState<number | null>(null)
+  const parte = (s: { valores: number[] }, i: number) => Math.max(s.valores[i] ?? 0, 0)
+  const totais = rotulos.map((_, i) => series.reduce((t, s) => t + parte(s, i), 0))
+  const ticks = marcas(0, Math.max(0, ...totais))
+  const yMax = ticks[ticks.length - 1]
+  const areaL = largura - MARGEM.esq - MARGEM.dir
+  const areaA = ALTURA - MARGEM.topo - MARGEM.base
+  const banda = areaL / rotulos.length
+  const larg = Math.min(24, banda * 0.6)
+  const y = (v: number) => MARGEM.topo + ((yMax - v) / (yMax || 1)) * areaA
+  const x0 = (i: number) => MARGEM.esq + i * banda
+  const passoRotulo = banda < 26 ? 2 : 1
+
+  const dica: Dica | null =
+    foco === null
+      ? null
+      : {
+          x: x0(foco) + banda / 2,
+          titulo: `${titulos?.[foco] ?? rotulos[foco]} · ${formato(totais[foco])}`,
+          linhas: series
+            .filter((s) => parte(s, foco) > 0)
+            .map((s) => ({ nome: s.nome, valor: formato(parte(s, foco)), serie: s.serie, tipo: 'barra' as const })),
+        }
+
+  return (
+    <div className="grafico">
+      <Legenda itens={series.map((s) => ({ nome: s.nome, serie: s.serie, tipo: 'barra' as const }))} />
+      <div className="area-grafico" ref={ref} onPointerLeave={() => setFoco(null)}>
+        <svg width={largura} height={ALTURA} role="img" aria-label="Total por mês, dividido nas partes">
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={MARGEM.esq} x2={largura - MARGEM.dir} y1={y(t)} y2={y(t)} className={t === 0 ? 'eixo' : 'grade'} />
+              <text x={MARGEM.esq - 6} y={y(t)} className="tick" textAnchor="end" dominantBaseline="middle">
+                {compacto(t)}
+              </text>
+            </g>
+          ))}
+          {rotulos.map((r, i) => {
+            const x = x0(i) + (banda - larg) / 2
+            const comValor = series.filter((s) => parte(s, i) > 0)
+            let acumulado = 0
+            return (
+              <g key={r + i}>
+                {comValor.map((s, k) => {
+                  const base = acumulado
+                  acumulado += parte(s, i)
+                  const yBase = y(base) - (k > 0 ? 2 : 0)
+                  const yTopo = y(acumulado)
+                  if (yBase - yTopo < 0.5) return null
+                  const d =
+                    k === comValor.length - 1
+                      ? coluna(x, larg, yBase, yTopo)
+                      : `M${x},${yBase}V${yTopo}H${x + larg}V${yBase}Z`
+                  return <path key={s.nome} d={d} className={`marca empilhada s${s.serie}${foco === i ? ' em-foco' : ''}`} />
+                })}
+                {i % passoRotulo === 0 && (
+                  <text x={x0(i) + banda / 2} y={ALTURA - 6} className="tick" textAnchor="middle">
+                    {r}
+                  </text>
+                )}
+                <rect
+                  x={x0(i)}
+                  y={MARGEM.topo}
+                  width={banda}
+                  height={areaA}
+                  className="alvo"
+                  tabIndex={0}
+                  aria-label={`${titulos?.[i] ?? r}: ${formato(totais[i])}`}
+                  onPointerEnter={() => setFoco(i)}
+                  onPointerDown={() => setFoco(i)}
+                  onFocus={() => setFoco(i)}
+                  onBlur={() => setFoco(null)}
+                />
+              </g>
+            )
+          })}
+        </svg>
+        <Tooltip dica={dica} largura={largura} />
+      </div>
+      <Tabela
+        cabecalho={['Mês', ...series.map((s) => s.nome), 'Total']}
+        linhas={rotulos.map((r, i) => [titulos?.[i] ?? r, ...series.map((s) => formato(parte(s, i))), formato(totais[i])])}
       />
     </div>
   )
@@ -387,21 +493,41 @@ export function Segmentos({
   )
 }
 
+/**
+ * Explicação de um quadro atrás de um ⓘ ao lado do título (regra 2 de
+ * docs/07-identidade-visual.md). <details> nativo: abre com clique, toque ou teclado.
+ */
+export function Info({ children, rotulo = 'Como ler este quadro' }: { children: ReactNode; rotulo?: string }) {
+  return (
+    <details className="info">
+      <summary aria-label={rotulo} title={rotulo}>
+        i
+      </summary>
+      <div className="info-texto">{children}</div>
+    </details>
+  )
+}
+
 export function Cartao({
   titulo,
   extra,
   classe,
+  info,
   children,
 }: {
   titulo: string
   extra?: ReactNode
   classe?: string
+  info?: ReactNode
   children: ReactNode
 }) {
   return (
     <section className={classe ? `painel ${classe}` : 'painel'}>
       <h2>
-        <span>{titulo}</span>
+        <span className="titulo-painel">
+          {titulo}
+          {info && <Info>{info}</Info>}
+        </span>
         {extra && <span>{extra}</span>}
       </h2>
       <div className="painel-corpo">{children}</div>

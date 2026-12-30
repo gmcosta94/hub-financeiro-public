@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { competenciaAtual, mesCurto, nomeDoDia, reais } from '../lib/formato'
+import { corDoGrupo } from '../lib/grupos'
+import { Info } from '../lib/graficos'
 
 // Uma célula do relatório: uma linha (categoria, bolso, bloco ou total) num mês, ou no
 // total do ano (competencia nula). Regras e somas vêm prontas de resultados_ano(); o
@@ -115,7 +117,7 @@ export function Resultados() {
   // Categorias abertas nos itens.
   const [abertas, setAbertas] = useState<Set<string>>(() => new Set())
   // Célula aberta no detalhe: a linha e o mês (nulo = total do ano).
-  const [detalhe, setDetalhe] = useState<{ chave: string; nome: string; mes: string | null } | null>(null)
+  const [detalhe, setDetalhe] = useState<{ chave: string; nome: string; mes: string | null; item?: string } | null>(null)
 
   useEffect(() => {
     let cancelado = false
@@ -306,6 +308,7 @@ export function Resultados() {
             </button>
           ))}
         </div>
+        <Info rotulo="Como ler a comparação">{explicacao}</Info>
         <div className="ver-por">
           <span id="rotulo-ver-por">Ver por</span>
           <div className="segmentos pequenos" role="group" aria-labelledby="rotulo-ver-por">
@@ -324,15 +327,16 @@ export function Resultados() {
           </div>
         </div>
       </div>
-      <p className="origem">
-        {conta !== null &&
-          `Só o que passou por ${nomeConta ?? 'este meio de pagamento'}: lançamentos e aportes ou resgates dele, sem orçado. `}
-        {explicacao}
-        {futuros.length > 0 &&
-          (futuros.length === meses.length
-            ? ' Ano ainda não começou: os meses mostram só o que já está lançado neles (parcelas, contas já registradas).'
-            : ' Meses marcados “previsto” mostram só o que já está lançado neles (parcelas, contas já registradas) e não entram no total.')}
-      </p>
+      {(conta !== null || futuros.length > 0) && (
+        <p className="origem">
+          {conta !== null &&
+            `Só o que passou por ${nomeConta ?? 'este meio de pagamento'}: lançamentos e aportes ou resgates dele, sem orçado. `}
+          {futuros.length > 0 &&
+            (futuros.length === meses.length
+              ? 'Ano ainda não começou: os meses mostram só o que já está lançado neles (parcelas, contas já registradas).'
+              : 'Meses marcados “previsto” mostram só o que já está lançado neles (parcelas, contas já registradas) e não entram no total.')}
+        </p>
+      )}
 
       {dados?.erro && <p className="erro">{dados.erro}</p>}
       {!dados && <p className="vazio">Carregando…</p>}
@@ -404,10 +408,14 @@ export function Resultados() {
                           <span className="seta" aria-hidden="true">
                             {aberto ? '▾' : '▸'}
                           </span>
+                          <PontoGrupo nome={l.tipo === 'bloco' ? l.nome : null} />
                           {l.nome}
                         </button>
                       ) : (
-                        l.nome
+                        <>
+                          <PontoGrupo nome={l.tipo === 'bloco' ? l.nome : null} />
+                          {l.nome}
+                        </>
                       )}
                     </th>
                     {meses.map((m) => (
@@ -435,14 +443,34 @@ export function Resultados() {
                         </th>
                         {meses.map((m) => (
                           <td key={m}>
-                            <span className={porMes(x, m) ? 'valor' : 'valor vazio-celula'}>
-                              {porMes(x, m) ? valor(x.porMes.get(m) as number) : '–'}
-                            </span>
+                            {porMes(x, m) ? (
+                              <button
+                                type="button"
+                                className="valor abrir-detalhe"
+                                aria-label={`Ver os lançamentos de ${x.nome}, ${mesCurto(m)}`}
+                                onClick={() => setDetalhe({ chave: l.chave, nome: `${l.nome}: ${x.nome}`, mes: m, item: x.nome })}
+                              >
+                                {valor(x.porMes.get(m) as number)}
+                              </button>
+                            ) : (
+                              <span className="valor vazio-celula">–</span>
+                            )}
                             <small aria-hidden="true" />
                           </td>
                         ))}
                         <td className="col-total">
-                          <span className="valor">{Math.round(x.total * 100) !== 0 ? valor(x.total) : '–'}</span>
+                          {Math.round(x.total * 100) !== 0 ? (
+                            <button
+                              type="button"
+                              className="valor abrir-detalhe"
+                              aria-label={`Ver os lançamentos de ${x.nome}, total`}
+                              onClick={() => setDetalhe({ chave: l.chave, nome: `${l.nome}: ${x.nome}`, mes: null, item: x.nome })}
+                            >
+                              {valor(x.total)}
+                            </button>
+                          ) : (
+                            <span className="valor">–</span>
+                          )}
                           <small aria-hidden="true" />
                         </td>
                       </tr>
@@ -460,6 +488,7 @@ export function Resultados() {
           chave={detalhe.chave}
           nome={detalhe.nome}
           mes={detalhe.mes}
+          item={detalhe.item}
           inicio={meses[0]}
           fim={meses[meses.length - 1]}
           conta={dados.conta}
@@ -469,6 +498,11 @@ export function Resultados() {
       )}
     </main>
   )
+}
+
+function PontoGrupo({ nome }: { nome: string | null }) {
+  const cor = corDoGrupo(nome)
+  return cor ? <span className="ponto-grupo" style={{ background: cor }} aria-hidden="true" /> : null
 }
 
 const porMes = (x: { porMes: Map<string, number> }, m: string) => Math.round((x.porMes.get(m) ?? 0) * 100) !== 0
@@ -529,6 +563,7 @@ function DetalheCelula({
   chave,
   nome,
   mes,
+  item,
   inicio,
   fim,
   conta,
@@ -538,6 +573,7 @@ function DetalheCelula({
   chave: string
   nome: string
   mes: string | null
+  item?: string
   inicio: string
   fim: string
   conta: number | null
@@ -549,13 +585,18 @@ function DetalheCelula({
 
   useEffect(() => {
     let cancelado = false
-    supabase
-      .rpc('resultados_detalhe', {
-        p_chave: chave,
-        p_inicio: mes ?? inicio,
-        p_fim: mes ?? fim,
-        ...(conta === null ? {} : { p_conta_id: conta }),
-      })
+    const filtro = {
+      p_chave: chave,
+      p_inicio: mes ?? inicio,
+      p_fim: mes ?? fim,
+      ...(conta === null ? {} : { p_conta_id: conta }),
+    }
+    // Linha de item: só os lançamentos daquele item (resultados_detalhe_item).
+    const consulta =
+      item === undefined
+        ? supabase.rpc('resultados_detalhe', filtro)
+        : supabase.rpc('resultados_detalhe_item', { ...filtro, p_item: item })
+    consulta
       .then(({ data, error }) => {
         if (cancelado) return
         if (error) setErro(true)
@@ -564,7 +605,7 @@ function DetalheCelula({
     return () => {
       cancelado = true
     }
-  }, [chave, mes, inicio, fim, conta])
+  }, [chave, mes, item, inicio, fim, conta])
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {

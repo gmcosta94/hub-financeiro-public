@@ -42,8 +42,21 @@ As antigas cores por área (`--area-*`) continuam existindo, mas todas apontam p
 6. Cartões brancos, cantos de 16 px, sem borda colorida nem sombra.
 7. Verde e tijolo são juízo (melhor ou pior que o plano), nunca categoria, e vêm com sinal.
 
+## Gráficos
+
+- Colunas de uma categoria ou de um grupo (Realizado × orçado, Gastos por categoria) usam a cor
+  do grupo; o orçado vira um traço em tinta, para não brigar com a cor da coluna.
+- Partes de um total (aportes de projetos por horizonte) são colunas empilhadas, não linhas
+  com o total junto.
+- Taxas que oscilam muito de um mês para outro (taxa de poupança) aparecem acumuladas no ano.
+- Gráficos sem grupo (patrimônio, horizontes) seguem a paleta `--serie-*`, validada para
+  daltonismo.
+
 ## O que já está no app e o que falta
 
-Aplicado: nome e símbolo, ícones do PWA, cores, fontes, menu lateral com ícones, regras 1, 3, 5
-e 6. Falta: levar as explicações para ⓘ (regra 2), reais inteiros nas tabelas (regra 4), cores
-de grupo nas linhas de Resultados e Orçamento, e o novo arranjo de Painéis das pranchas.
+Aplicado (29 e 30/12/2026): nome e símbolo, ícones do PWA, cores, fontes, menu lateral com
+ícones, as sete regras, cores de grupo no Orçamento, em Resultados e nos gráficos dos Painéis.
+Explicações dos quadros de Painéis, Projetos, Investimentos e Resultados atrás do ⓘ; avisos que
+dependem do momento (filtro por meio de pagamento, meses previstos) continuam na tela.
+
+Falta: o novo arranjo de Painéis das pranchas (sobra do mês e "para revisar" no topo).

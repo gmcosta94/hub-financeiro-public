@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { competenciaAtual, mesCurto, paraNumero, reais } from '../lib/formato'
+import { competenciaAtual, mesCurto, paraNumero, reais, reaisInteiros } from '../lib/formato'
 import { atualizarCdi } from '../lib/indices'
-import { Cartao, Linhas } from '../lib/graficos'
+import { Cartao, ColunasEmpilhadas } from '../lib/graficos'
 import { HistoricoBolso } from './HistoricoBolso'
 
 /**
@@ -103,24 +103,24 @@ export function Projetos({ podeEditar }: { podeEditar: boolean }) {
       {/* 1. Quanto está separado e quanto falta, no total. */}
       <section className="heroi">
         <span>Separado para projetos</span>
-        <strong>{reais(separado)}</strong>
+        <strong>{reaisInteiros(separado)}</strong>
         <small>
-          de {reais(alvoTotal)} em {ativos.length} {ativos.length === 1 ? 'projeto' : 'projetos'} ativos
+          de {reaisInteiros(alvoTotal)} em {ativos.length} {ativos.length === 1 ? 'projeto' : 'projetos'} ativos
           {taxa !== undefined ? ` · rendendo ${pct(taxa)} ao mês (CDI)` : ''}
         </small>
         <BarraProjeto alvo={alvoTotal} separado={separado} gasto={gasto} grande />
         <div className="numeros-heroi">
           <span>
             <small>Aporte em {mesCurto(competenciaAtual())}</small>
-            <strong>{reais(aporteDoMes)}</strong>
+            <strong>{reaisInteiros(aporteDoMes)}</strong>
           </span>
           <span>
             <small>Já gasto</small>
-            <strong>{reais(gasto)}</strong>
+            <strong>{reaisInteiros(gasto)}</strong>
           </span>
           <span>
             <small>Falta</small>
-            <strong>{reais(falta)}</strong>
+            <strong>{reaisInteiros(falta)}</strong>
           </span>
         </div>
       </section>
@@ -140,24 +140,24 @@ export function Projetos({ podeEditar }: { podeEditar: boolean }) {
                   <small className={`parcela horizonte-${p.horizonte}`}>{HORIZONTE[p.horizonte]}</small>
                 </span>
                 <span className="objetivo-topo">
-                  <strong>{reais(p.saldo + p.gasto)}</strong>
+                  <strong>{reaisInteiros(p.saldo + p.gasto)}</strong>
                   <small>
-                    de {reais(p.valor_alvo)} · {Math.round(Math.min(feito, 9.99) * 100)}%
+                    de {reaisInteiros(p.valor_alvo)} · {Math.round(Math.min(feito, 9.99) * 100)}%
                   </small>
                 </span>
                 <BarraProjeto alvo={p.valor_alvo} separado={p.saldo} gasto={p.gasto} />
                 <span className="numeros-projeto">
                   <span>
                     <small>Separado</small>
-                    {reais(p.saldo)}
+                    {reaisInteiros(p.saldo)}
                   </span>
                   <span>
                     <small>Já gasto</small>
-                    {reais(p.gasto)}
+                    {reaisInteiros(p.gasto)}
                   </span>
                   <span>
                     <small>Falta</small>
-                    {reais(p.falta)}
+                    {reaisInteiros(p.falta)}
                   </span>
                   <span>
                     <small>Até</small>
@@ -167,7 +167,7 @@ export function Projetos({ podeEditar }: { podeEditar: boolean }) {
                 <span className="aporte-projeto">
                   {p.aporte_necessario > 0 ? (
                     <>
-                      <strong>{reais(p.aporte_necessario)}</strong> por mês
+                      <strong>{reaisInteiros(p.aporte_necessario)}</strong> por mês
                       {comeca ? ` a partir de ${mesCurto(p.inicio)}` : ''}, {p.meses_restantes}{' '}
                       {p.meses_restantes === 1 ? 'mês' : 'meses'}
                     </>
@@ -190,19 +190,21 @@ export function Projetos({ podeEditar }: { podeEditar: boolean }) {
       {/* 3. Aportes previstos e linha do tempo. */}
       <div className="grade-projetos">
         {meses.length > 0 && (
-          <Cartao titulo="Aportes nos próximos 12 meses" extra={`${reais(totalPorMes.reduce((t, v) => t + v, 0))} no total`}>
-            <Linhas
-              rotulos={meses.map((m) => mesCurto(m))}
+          <Cartao
+            titulo="Aportes nos próximos 12 meses"
+            extra={`${reaisInteiros(totalPorMes.reduce((t, v) => t + v, 0))} no total`}
+            info="Quanto guardar em cada mês para chegar aos alvos no prazo, com o rendimento do CDI."
+          >
+            <ColunasEmpilhadas
+              rotulos={meses.map((m) => mesCurto(m).slice(0, 3))}
               titulos={meses.map((m) => mesCurto(m))}
               series={[
-                { nome: 'Total', valores: totalPorMes, serie: 1 },
                 { nome: 'Curto prazo', valores: somaMes((x) => x.horizonte === 'curto'), serie: 2 },
                 { nome: 'Médio prazo', valores: somaMes((x) => x.horizonte === 'medio'), serie: 3 },
                 { nome: 'Longo prazo', valores: somaMes((x) => x.horizonte === 'longo'), serie: 4 },
               ]}
-              formato={reais}
+              formato={reaisInteiros}
             />
-            <p className="origem">Quanto guardar em cada mês para chegar aos alvos no prazo, com o rendimento do CDI.</p>
           </Cartao>
         )}
         {ativos.length > 0 && <LinhaDoTempo projetos={ativos} />}
@@ -217,8 +219,8 @@ export function Projetos({ podeEditar }: { podeEditar: boolean }) {
                 <button type="button" className="linha-grupo" disabled={!podeEditar} onClick={() => setAberto(p)}>
                   <span>{p.nome}</span>
                   <span>
-                    {reais(p.gasto)} <small>{p.status === 'realizado' ? 'realizado' : 'cancelado'}</small>
-                    {p.saldo >= 1 && <small className="saldo-esquecido">{reais(p.saldo)} ainda no bolso</small>}
+                    {reaisInteiros(p.gasto)} <small>{p.status === 'realizado' ? 'realizado' : 'cancelado'}</small>
+                    {p.saldo >= 1 && <small className="saldo-esquecido">{reaisInteiros(p.saldo)} ainda no bolso</small>}
                   </span>
                 </button>
               </li>
@@ -276,13 +278,17 @@ function LinhaDoTempo({ projetos }: { projetos: Projeto[] }) {
   const pos = (d: string) => `${fracao(d) * 100}%`
   const anoIni = Math.floor(ini / 12)
   const anoFim = Math.floor(fim / 12)
-  const passo = Math.max(1, Math.ceil((anoFim - anoIni) / 6))
+  // No máximo uns 4 anos no eixo: o cartão é estreito e os rótulos encostariam.
+  const passo = Math.max(1, Math.ceil((anoFim - anoIni) / 4))
   const anos: number[] = []
   // Os anos do eixo, menos os que encostariam no "hoje".
   for (let a = anoIni + 1; a <= anoFim; a += passo)
-    if (Math.abs(fracao(`${a}-01-01`) - fracao(hoje)) > 0.06) anos.push(a)
+    if (Math.abs(fracao(`${a}-01-01`) - fracao(hoje)) > 0.12) anos.push(a)
   return (
-    <Cartao titulo="Linha do tempo">
+    <Cartao
+      titulo="Linha do tempo"
+      info="Cada barra vai do início ao fim do projeto; a parte cheia é o quanto do alvo já foi juntado."
+    >
       <div className="linha-do-tempo">
         {ordenados.map((p) => {
           const feito = p.valor_alvo ? Math.min((p.saldo + p.gasto) / p.valor_alvo, 1) : 0
@@ -316,7 +322,6 @@ function LinhaDoTempo({ projetos }: { projetos: Projeto[] }) {
           </span>
         </div>
       </div>
-      <p className="origem">Cada barra vai do início ao fim do projeto; a parte cheia é o quanto do alvo já foi juntado.</p>
     </Cartao>
   )
 }

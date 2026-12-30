@@ -9,6 +9,9 @@ const diaSemana = new Intl.DateTimeFormat('pt-BR', {
 
 export const reais = (valor: number) => moeda.format(valor)
 
+/** Reais sem centavos, para tabelas e cartões (centavos só no lançamento): 'R$ 1.513'. */
+export const reaisInteiros = (valor: number) => moeda.format(Math.round(valor) || 0).replace(/,00$/, '')
+
 /** '2026-11-01' -> 'novembro de 2026' */
 export const nomeDoMes = (competencia: string) => mesAno.format(new Date(competencia + 'T00:00:00Z'))
 

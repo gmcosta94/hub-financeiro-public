@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { corDoGrupo } from '../lib/grupos'
 import { supabase } from '../lib/supabase'
-import { centavosTexto, competenciaAtual, nomeDoMes, paraNumero, reais, somarMeses } from '../lib/formato'
+import { centavosTexto, competenciaAtual, nomeDoMes, paraNumero, reaisInteiros, somarMeses } from '../lib/formato'
 
 // Destinos em que passar do orçado é ruim (gasto e desconto).
 const GASTO = new Set(['gasto_do_mes', 'desconto'])
@@ -290,13 +291,20 @@ export function Orcamento({ podeEditar }: { podeEditar: boolean }) {
               // além do orçado é bom.
               const blocoEstourou = bo > 0 && br > bo && b.linhas.some((l) => GASTO.has(l.destino))
               return (
-                <section key={b.nome} className="bloco-orc">
+                <section
+                  key={b.nome}
+                  className="bloco-orc"
+                  style={corDoGrupo(b.nome) ? ({ '--cor-grupo': corDoGrupo(b.nome) } as CSSProperties) : undefined}
+                >
                   <h2>
-                    <span>{b.nome}</span>
+                    <span className="nome-grupo">
+                      {corDoGrupo(b.nome) && <span className="ponto-grupo" aria-hidden="true" />}
+                      {b.nome}
+                    </span>
                     <span className="totais-bloco">
-                      <span>{reais(bo)}</span>
+                      <span>{reaisInteiros(bo)}</span>
                       {mostrarRealizado && (
-                        <small className={bo > 0 ? (blocoEstourou ? 'estourou' : 'no-limite') : undefined}>{reais(br)}</small>
+                        <small className={bo > 0 ? (blocoEstourou ? 'estourou' : 'no-limite') : undefined}>{reaisInteiros(br)}</small>
                       )}
                     </span>
                   </h2>
@@ -330,10 +338,10 @@ export function Orcamento({ podeEditar }: { podeEditar: boolean }) {
                             </span>
                             {/* Orçado em destaque; o realizado embaixo, na cor da barra. */}
                             <span className="numeros">
-                              <span className="real">{l.orcado ? reais(l.orcado) : 'sem orçamento'}</span>
+                              <span className="real">{l.orcado ? reaisInteiros(l.orcado) : 'sem orçamento'}</span>
                               {mostrarRealizado && (
                                 <span className={`orc realizado${l.orcado > 0 ? (estourou ? ' estourou' : ' no-limite') : ''}`}>
-                                  {reais(l.realizado ?? 0)}
+                                  {reaisInteiros(l.realizado ?? 0)}
                                 </span>
                               )}
                             </span>
@@ -395,8 +403,8 @@ function Cartao({
   return (
     <div>
       <span>{rotulo}</span>
-      <strong className={sinal && orcado < 0 ? 'negativo' : undefined}>{reais(orcado)}</strong>
-      {real !== null && <small className={`realizado-resumo ${cor}`}>realizado {reais(real)}</small>}
+      <strong className={sinal && orcado < 0 ? 'negativo' : undefined}>{reaisInteiros(orcado)}</strong>
+      {real !== null && <small className={`realizado-resumo ${cor}`}>realizado {reaisInteiros(real)}</small>}
     </div>
   )
 }
@@ -500,7 +508,7 @@ function DetalheLinha({
           <li key={k}>
             <span className="nome-item">
               {nome}
-              {p.sugerido !== null && p.sugerido > 0 && <small>sugerido {reais(p.sugerido)}</small>}
+              {p.sugerido !== null && p.sugerido > 0 && <small>sugerido {reaisInteiros(p.sugerido)}</small>}
             </span>
             <span className="numeros-item">
               {podeEditar ? (
@@ -530,10 +538,10 @@ function DetalheLinha({
                   aria-label={`Orçado para ${p.nome} em ${linha.nome}`}
                 />
               ) : (
-                <span className="valor-item">{p.orcado ? reais(p.orcado) : '–'}</span>
+                <span className="valor-item">{p.orcado ? reaisInteiros(p.orcado) : '–'}</span>
               )}
               {mostrarRealizado && p.realizado !== null && (
-                <small className={p.orcado > 0 ? (estourou ? 'estourou' : 'no-limite') : undefined}>{reais(p.realizado)}</small>
+                <small className={p.orcado > 0 ? (estourou ? 'estourou' : 'no-limite') : undefined}>{reaisInteiros(p.realizado)}</small>
               )}
             </span>
           </li>
