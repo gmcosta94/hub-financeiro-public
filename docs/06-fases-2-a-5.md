@@ -74,7 +74,7 @@ O cartão Projetos dos Painéis virou **Objetivos · quanto poupar por mês**, c
 
 - **Projetos:** cada projeto com o progresso e o aporte mensal. A soma inclui os projetos que ainda vão começar.
 - **Reserva de emergência:** saldo, objetivo, quanto falta, prazo e aporte mensal (`projetos_situacao`).
-- **Investimentos · aposentadoria:** quanto tem, o alvo, a renda alvo e o prazo (`objetivo_situacao`), com o aporte pela premissa e pelo rendimento realizado.
+- **Investimentos · aposentadoria:** quanto tem, o alvo, a renda alvo e o prazo (`objetivo_situacao`), com o aporte pela premissa e pelo rendimento realizado. Abaixo, a projeção até a data alvo (`projecao_objetivo`, 30/12/2026): o aporte é editável e a taxa vai da premissa à realizada; uma frase diz se o alvo chega antes, na data ou depois, e quanto.
 
 No fim, o consolidado: projetos + reserva + aposentadoria (pela premissa) = quanto poupar por mês. A aposentadoria carrega à parte, porque leva uns segundos, e mostra "calculando…" enquanto isso.
 

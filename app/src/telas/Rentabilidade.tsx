@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { mesCurto, paraNumero, reaisInteiros } from '../lib/formato'
-import { Cartao } from '../lib/graficos'
+import { compacto, mesCurto, paraNumero, reaisInteiros } from '../lib/formato'
+import { Cartao, Linhas } from '../lib/graficos'
 import type { BolsoInvest, DadosRentabilidade, Objetivo } from '../lib/investimentos'
 
 /**
@@ -84,6 +84,129 @@ export function Aposentadoria({
         />
       )}
     </>
+  )
+}
+
+type PontoProjecao = { competencia: string; com_aporte: number; sem_aporte: number; alvo: number; atinge_em: string | null }
+
+/** Quanto falta entre duas competências, em anos e meses ("2 anos e 3 meses"). */
+function distancia(de: string, ate: string) {
+  const [a1, m1] = de.split('-').map(Number)
+  const [a2, m2] = ate.split('-').map(Number)
+  const total = Math.abs((a2 - a1) * 12 + (m2 - m1))
+  const anos = Math.floor(total / 12)
+  const meses = total % 12
+  const partes = [anos ? `${anos} ${anos === 1 ? 'ano' : 'anos'}` : '', meses ? `${meses} ${meses === 1 ? 'mês' : 'meses'}` : '']
+  return partes.filter(Boolean).join(' e ')
+}
+
+/**
+ * Projeção do objetivo até a data alvo (projecao_objetivo): o patrimônio dos bolsos
+ * com o aporte do campo e sem novos aportes, contra a linha do alvo. O campo começa
+ * no aporte necessário pela premissa; mudando o aporte ou a taxa, a frase diz quando
+ * o alvo chega.
+ */
+export function ProjecaoObjetivo({ objetivo: o }: { objetivo: Objetivo }) {
+  const [aporteTexto, setAporteTexto] = useState(() => String(Math.ceil(o.aporte_premissa)))
+  const [taxa, setTaxa] = useState<'premissa' | 'realizada'>('premissa')
+  const [pontos, setPontos] = useState<PontoProjecao[] | null>(null)
+  const aporte = Math.max(paraNumero(aporteTexto) ?? 0, 0)
+  const pelaRealizada = taxa === 'realizada' && o.taxa_real_realizada !== null
+  const taxaReal = pelaRealizada ? o.taxa_real_realizada! : o.taxa_real_anual
+  // O aporte que chega ao alvo na data, pela taxa escolhida.
+  const necessario = Math.ceil(pelaRealizada ? (o.aporte_realizada ?? o.aporte_premissa) : o.aporte_premissa)
+
+  useEffect(() => {
+    let ativo = true
+    const espera = setTimeout(async () => {
+      const { data } = await supabase.rpc('projecao_objetivo', {
+        p_objetivo_id: o.objetivo_id,
+        p_aporte: aporte,
+        p_taxa_real: taxaReal,
+      })
+      if (ativo) setPontos((data ?? []) as PontoProjecao[])
+    }, 250)
+    return () => {
+      ativo = false
+      clearTimeout(espera)
+    }
+    // valor_atual, alvo e data_alvo mudam quando o objetivo é editado: refaz a conta.
+  }, [o.objetivo_id, o.valor_atual, o.alvo, o.data_alvo, aporte, taxaReal])
+
+  const ultimo = pontos?.[pontos.length - 1]
+  const fim = o.data_alvo.slice(0, 7) + '-01'
+  let frase = ''
+  if (ultimo) {
+    const atinge = ultimo.atinge_em
+    const comQuanto = `Com ${reaisInteiros(aporte)} por mês a ${pct(taxaReal)} real ao ano`
+    if (atinge === null) frase = `${comQuanto}, o alvo não chega em 100 anos.`
+    else if (atinge === fim) frase = `${comQuanto}, chega ao alvo em ${mesCurto(fim)}, a data planejada.`
+    else if (atinge < fim) frase = `${comQuanto}, chega ao alvo em ${mesCurto(atinge)}, ${distancia(atinge, fim)} antes de ${mesCurto(fim)}.`
+    else
+      frase = `${comQuanto}, chega a ${reaisInteiros(ultimo.com_aporte)} em ${mesCurto(fim)} (${pct(ultimo.com_aporte / ultimo.alvo)} do alvo). O alvo viria em ${mesCurto(atinge)}, ${distancia(fim, atinge)} depois.`
+  }
+
+  return (
+    <Cartao
+      titulo={`${o.nome}: projeção`}
+      extra="em reais de hoje"
+      classe="painel-largo projecao-objetivo"
+      info={`O que ${o.bolsos ?? 'os bolsos do objetivo'} valeriam em cada ano até ${mesCurto(o.data_alvo)}, rendendo a taxa real escolhida, com o aporte do campo (no início de cada mês) e sem novos aportes. O campo começa no aporte necessário pela premissa; "Usar o necessário" põe o que chega ao alvo na data pela taxa escolhida. A linha tracejada é o alvo: renda alvo × 12 ÷ taxa de retirada.`}
+    >
+      <div className="projecao-controles">
+        <label>
+          Aporte por mês (R$)
+          <input inputMode="decimal" value={aporteTexto} onChange={(e) => setAporteTexto(e.target.value)} />
+        </label>
+        {o.taxa_real_realizada !== null && (
+          <div className="segmentos" role="tablist" aria-label="Taxa real da projeção">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={taxa === 'premissa'}
+              className={taxa === 'premissa' ? 'ativo' : undefined}
+              onClick={() => setTaxa('premissa')}
+            >
+              Premissa · {pct(o.taxa_real_anual)}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={taxa === 'realizada'}
+              className={taxa === 'realizada' ? 'ativo' : undefined}
+              onClick={() => setTaxa('realizada')}
+            >
+              Realizada · {pct(o.taxa_real_realizada)}
+            </button>
+          </div>
+        )}
+        {necessario !== Math.round(aporte) && (
+          <button type="button" className="link" onClick={() => setAporteTexto(String(necessario))}>
+            Usar o necessário ({reaisInteiros(necessario)})
+          </button>
+        )}
+      </div>
+      {pontos === null ? (
+        <p className="vazio">Calculando…</p>
+      ) : pontos.length === 0 ? (
+        <p className="vazio">Sem dados para projetar.</p>
+      ) : (
+        <>
+          <p className="frase-projecao">{frase}</p>
+          <Linhas
+            rotulos={pontos.map((p, i) => (i === 0 ? 'hoje' : p.competencia.slice(0, 4)))}
+            titulos={pontos.map((p, i) => (i === 0 ? `hoje (${mesCurto(p.competencia)})` : mesCurto(p.competencia)))}
+            series={[
+              { nome: `Com ${reaisInteiros(aporte)}/mês`, valores: pontos.map((p) => p.com_aporte), serie: 1 },
+              { nome: 'Sem novos aportes', valores: pontos.map((p) => p.sem_aporte), serie: 2 },
+            ]}
+            formato={reaisInteiros}
+            formatoEixo={compacto}
+            referencia={{ valor: pontos[0].alvo, nome: `Alvo ${compacto(pontos[0].alvo)}` }}
+          />
+        </>
+      )}
+    </Cartao>
   )
 }
 

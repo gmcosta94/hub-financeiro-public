@@ -347,6 +347,7 @@ export function Linhas({
   formato,
   formatoEixo = compacto,
   passoRotulo,
+  referencia,
 }: {
   rotulos: string[]
   titulos?: string[]
@@ -354,10 +355,12 @@ export function Linhas({
   formato: (v: number) => string
   formatoEixo?: (v: number) => string
   passoRotulo?: number
+  /** Linha horizontal tracejada, com o nome escrito sobre ela (um alvo, por exemplo). */
+  referencia?: { valor: number; nome: string }
 }) {
   const [ref, largura] = useLargura()
   const [foco, setFoco] = useState<number | null>(null)
-  const valores = series.flatMap((s) => s.valores).filter((v): v is number => v !== null)
+  const valores = [...series.flatMap((s) => s.valores), referencia?.valor ?? null].filter((v): v is number => v !== null)
   const ticks = marcas(Math.min(0, ...valores), Math.max(0, ...valores))
   const yMin = ticks[0]
   const yMax = ticks[ticks.length - 1]
@@ -427,6 +430,14 @@ export function Linhas({
               {rotulos[i]}
             </text>
           ))}
+          {referencia && (
+            <g className="referencia">
+              <line x1={MARGEM.esq} x2={largura - MARGEM.dir} y1={y(referencia.valor)} y2={y(referencia.valor)} />
+              <text x={MARGEM.esq + 4} y={y(referencia.valor) - 6} className="tick">
+                {referencia.nome}
+              </text>
+            </g>
+          )}
           {foco !== null && <line x1={x(foco)} x2={x(foco)} y1={MARGEM.topo} y2={MARGEM.topo + areaA} className="mira" />}
           {series.map((s) => (
             <g key={s.nome}>

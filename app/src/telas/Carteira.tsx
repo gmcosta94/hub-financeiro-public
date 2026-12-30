@@ -13,7 +13,7 @@ import {
   type AtivoBolsa,
 } from '../lib/bolsa'
 import { useRentabilidade, useReserva } from '../lib/investimentos'
-import { Aposentadoria, TabelaRentabilidade } from './Rentabilidade'
+import { Aposentadoria, ProjecaoObjetivo, TabelaRentabilidade } from './Rentabilidade'
 import { Reserva } from './Reserva'
 
 /**
@@ -247,6 +247,9 @@ export function Carteira({ podeEditar }: { podeEditar: boolean }) {
           />
         )}
       </div>
+
+      {/* Projeção da aposentadoria até a data alvo. */}
+      {rent.dados?.objetivos.map((o) => <ProjecaoObjetivo key={o.objetivo_id} objetivo={o} />)}
 
       {/* 3. Rentabilidade. */}
       {rent.dados ? (
